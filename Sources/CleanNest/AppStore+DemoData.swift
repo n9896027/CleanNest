@@ -416,7 +416,7 @@ extension AppStore {
             orphanBlobs: [],
             issues: [],
             ollamaGraphIsComplete: true,
-            totalPhysicalBytes: 33_120_000_000,
+            totalPhysicalBytes: DemoTelemetryTruth.memoryTotalBytes,
             cacheReview: .init(
                 orphanedHubBlobs: [.init(displayLocation: "blobs/ab/42/…", allocatedBytes: 120_000_000)],
                 retiredKVDirectories: [.init(displayLocation: "kv-cache/4b617d31", allocatedBytes: 80_000_000)],
@@ -442,12 +442,12 @@ extension AppStore {
         systemSnapshot = SystemSnapshot(
             host: "MacBook Pro",
             healthScore: 92,
-            cpuUsage: 24,
+            cpuUsage: DemoTelemetryTruth.cpuPercent,
             logicalCPUCount: 12,
-            memoryUsedBytes: 18_400_000_000,
-            memoryTotalBytes: 36_000_000_000,
-            memoryUsedPercent: 51,
-            memoryAvailableBytes: 17_600_000_000,
+            memoryUsedBytes: DemoTelemetryTruth.memoryUsedBytes,
+            memoryTotalBytes: DemoTelemetryTruth.memoryTotalBytes,
+            memoryUsedPercent: DemoTelemetryTruth.memoryUsedPercent,
+            memoryAvailableBytes: DemoTelemetryTruth.memoryTotalBytes - DemoTelemetryTruth.memoryUsedBytes,
             memoryCachedBytes: 8_100_000_000,
             memoryCompressedBytes: 2_300_000_000,
             memorySwapUsedBytes: 640_000_000,
@@ -455,10 +455,10 @@ extension AppStore {
             memoryPressureLevel: .normal,
             processCount: 612,
             diskUsedPercent: 68,
-            diskFreeBytes: 148_000_000_000,
+            diskFreeBytes: DemoTelemetryTruth.diskFreeBytes,
             batteryLevel: 78,
             batteryStatus: "充电中",
-            temperatureCelsius: 43,
+            temperatureCelsius: DemoTelemetryTruth.cpuCelsius,
             temperatureSource: "CPU 温度",
             uptime: "3 天 12 小时"
         )
@@ -521,22 +521,24 @@ extension AppStore {
         if let systemSnapshot {
             memoryAnalysis = MemoryAnalyzer.analyze(snapshot: systemSnapshot, processes: memoryProcesses)
         }
+        // Single demo telemetry truth: the latest sample of every history equals `DemoTelemetryTruth`,
+        // so menu bar, main window, desktop panels and the live monitor never disagree in one capture batch.
         metricHistory = (0..<60).map { offset in
-            let wave = Double(offset % 12)
+            let rel = Double(offset - 59)
             return MetricSample(
                 sampledAt: Date().addingTimeInterval(TimeInterval(offset - 59) * 60),
-                healthScore: 88 + offset % 5,
-                cpuUsage: 16 + wave * 2.1,
-                memoryUsedPercent: 48 + wave * 0.35,
+                healthScore: offset == 59 ? 92 : 88 + offset % 5,
+                cpuUsage: DemoTelemetryTruth.cpuPercent + Foundation.sin(rel / 4.2) * 6.5 + Foundation.sin(rel / 1.7) * 1.6,
+                memoryUsedPercent: DemoTelemetryTruth.memoryUsedPercent + Foundation.sin(rel / 9.0) * 1.8,
                 memoryPressureLevel: .normal,
-                memoryUsedBytes: 18_400_000_000,
-                memoryAvailableBytes: 17_600_000_000,
+                memoryUsedBytes: DemoTelemetryTruth.memoryUsedBytes,
+                memoryAvailableBytes: DemoTelemetryTruth.memoryTotalBytes - DemoTelemetryTruth.memoryUsedBytes,
                 memoryCompressedBytes: 2_300_000_000,
                 memorySwapUsedBytes: 640_000_000,
                 diskUsedPercent: 68,
-                diskFreeBytes: 148_000_000_000,
+                diskFreeBytes: DemoTelemetryTruth.diskFreeBytes,
                 batteryLevel: 78,
-                temperatureCelsius: 43,
+                temperatureCelsius: DemoTelemetryTruth.cpuCelsius + Foundation.sin(rel / 5.0) * 2.4,
                 processCount: 612
             )
         }
@@ -545,36 +547,39 @@ extension AppStore {
         nativeMonitorIsActive = true
         nativeMonitorDiagnostic = "演示模式：合成菜单栏指标，不读取本机硬件。"
         nativeMonitorHistory = (0..<40).map { offset in
-            let phase = Double(offset) / 5
+            // `rel` reaches exactly 0 on the newest sample so every waveform lands on the shared truth value.
+            let rel = Double(offset - 39)
+            let phase = rel / 5
+            let organic = Foundation.sin(phase) + 0.35 * Foundation.sin(phase * 2.3 + 0.6) - 0.35 * Foundation.sin(0.6)
             return NativeMonitorSample(
                 sampledAt: Date().addingTimeInterval(TimeInterval(offset - 39) * 2),
-                cpuUsage: 28 + sin(phase) * 13,
-                memoryUsedPercent: 56 + cos(phase * 0.7) * 3,
-                memoryUsedBytes: 20_100_000_000,
-                memoryTotalBytes: 36_000_000_000,
+                cpuUsage: DemoTelemetryTruth.cpuPercent + organic * 8.5,
+                memoryUsedPercent: DemoTelemetryTruth.memoryUsedPercent + Foundation.sin(phase * 0.7) * 2.2,
+                memoryUsedBytes: DemoTelemetryTruth.memoryUsedBytes,
+                memoryTotalBytes: DemoTelemetryTruth.memoryTotalBytes,
                 memoryPressureLevel: .normal,
                 diskUsedPercent: 68,
-                diskFreeBytes: 148_000_000_000,
-                networkDownloadBytesPerSecond: max(0, 1_900_000 + sin(phase * 1.6) * 1_500_000),
-                networkUploadBytesPerSecond: max(0, 180_000 + cos(phase * 1.2) * 140_000),
+                diskFreeBytes: DemoTelemetryTruth.diskFreeBytes,
+                networkDownloadBytesPerSecond: max(0, DemoTelemetryTruth.networkDownloadBytesPerSecond + Foundation.sin(phase * 1.6) * 1_200_000),
+                networkUploadBytesPerSecond: max(0, DemoTelemetryTruth.networkUploadBytesPerSecond + Foundation.sin(phase * 1.2) * 120_000),
                 networkInterfaceName: "en0",
-                gpuUsage: 22 + cos(phase) * 15,
+                gpuUsage: DemoTelemetryTruth.gpuPercent + Foundation.sin(phase * 0.9) * 11,
                 gpuRendererUsage: 18,
                 gpuTilerUsage: 12,
                 temperatureCelsius: demoShowsCriticalHealth
-                    ? 97 + sin(phase * 0.5)
-                    : (demoShowsWarningHealth ? 87 + sin(phase * 0.5) : (demoProThermal ? 74.2 + Double(offset % 5) * 0.6 : 56.4 + Double(offset % 4) * 0.45)),
+                    ? 97 + Foundation.sin(phase * 0.5)
+                    : (demoShowsWarningHealth ? 87 + Foundation.sin(phase * 0.5) : (demoProThermal ? 73.8 + Foundation.sin(phase * 0.8) * 1.1 : DemoTelemetryTruth.cpuCelsius + Foundation.sin(phase * 0.8) * 1.4)),
                 temperatureSource: "演示 CPU 核心",
                 batteryTemperatureCelsius: demoProThermal ? 34.1 : 32.6,
                 batteryTemperatureSource: "演示电池传感器",
                 fanRPM: demoFanless ? nil : (demoShowsCriticalHealth
-                    ? 5_800 + sin(phase) * 80
-                    : (demoShowsWarningHealth ? 4_900 + sin(phase) * 80 : (demoProThermal ? 3_680 + Double(offset % 4) * 28 : 1_890 + Double(offset % 4) * 24))),
+                    ? 5_800 + Foundation.sin(phase) * 80
+                    : (demoShowsWarningHealth ? 4_900 + Foundation.sin(phase) * 80 : (demoProThermal ? 3_680 + Foundation.sin(phase * 0.8) * 70 + Foundation.sin(phase * 2.1) * 18 : DemoTelemetryTruth.fanRPM + Foundation.sin(phase * 0.8) * 46 + Foundation.sin(phase * 2.1) * 12))),
                 fanCount: demoFanless ? 0 : 2,
                 fanSpeedsRPM: demoFanless ? [] : (demoProThermal ? [3_680, 4_290] : [1_890, 1_820]),
                 fanLoadPercent: demoFanless ? nil : (demoShowsCriticalHealth
-                    ? 96 + sin(phase)
-                    : (demoShowsWarningHealth ? 88 + sin(phase) : (demoProThermal ? 62 : 31))),
+                    ? 96 + Foundation.sin(phase)
+                    : (demoShowsWarningHealth ? 88 + Foundation.sin(phase) : (demoProThermal ? 62 : 31))),
                 fanLimits: demoFanless ? [] : [
                     ThermalFanHardwareLimit(index: 0, minRPM: 1_200, maxRPM: 5_200),
                     ThermalFanHardwareLimit(index: 1, minRPM: 1_500, maxRPM: 6_000)
@@ -652,7 +657,8 @@ extension AppStore {
         var sampleIndex = 0
         while thermalCursor <= now {
             let progress = thermalCursor.timeIntervalSince(thermalOrigin) / totalSpan
-            let microJitter = Double(((sampleIndex * 17 + 5) % 7) - 3) * 0.08
+            // Newest bucket carries zero jitter so the chart endpoint equals the shared demo truth.
+            let microJitter = progress >= 0.999 ? 0 : Double(((sampleIndex * 17 + 5) % 7) - 3) * 0.08
             thermalBuffer.record(
                 ThermalSeriesSample(
                     cpuCelsius: interpolate(cpuProfile, progress: progress) + microJitter * 1.4,
@@ -698,7 +704,7 @@ extension AppStore {
         }
         systemAlertEvents = systemAlertTimeline.events
         diskTotalBytes = 494_000_000_000
-        diskFreeBytes = 148_000_000_000
+        diskFreeBytes = DemoTelemetryTruth.diskFreeBytes
         seedDemoAgentWorkspace(home: home)
 
         let demoDuplicateModifiedAt = Date().addingTimeInterval(-3_900_000)
@@ -1522,30 +1528,16 @@ extension AppStore {
             diagnostic: "演示数据：模拟回环开发端口、Worktree 归属与局域网暴露提醒。"
         )
 
-        let giB: Int64 = 1_073_741_824
-        let sandbox = UnifiedMemorySandboxCalculator.calculate(
-            totalPhysicalBytes: 64 * giB,
-            wiredBytes: 6 * giB,
-            compressedBytes: 3 * giB,
-            processes: [
-                MemorySandboxProcessInput(pid: 1120, name: "omlx", applicationName: "oMLX", physicalFootprintBytes: 11 * giB),
-                MemorySandboxProcessInput(pid: 2410, name: "Claude", applicationName: "Claude", physicalFootprintBytes: 4 * giB),
-                MemorySandboxProcessInput(pid: 5100, name: "OrbStack", applicationName: "OrbStack", physicalFootprintBytes: 6 * giB),
-                MemorySandboxProcessInput(pid: 7001, name: "Xcode", applicationName: "Xcode", physicalFootprintBytes: 9 * giB)
-            ],
-            localModelPIDs: [1120],
-            agentPIDs: [2410],
-            swapUsedBytes: 1 * giB,
-            swapTotalBytes: 8 * giB,
-            pressureLevel: .normal,
-            capturedAt: now
-        )
+        let giB: Int64 = DemoTelemetryTruth.giB
+        // Same sandbox that defines `DemoTelemetryTruth.memoryUsedBytes`, so the desktop memory card,
+        // the live monitor and the main window agree on one used-memory figure.
+        let sandbox = DemoTelemetryTruth.memorySandbox(capturedAt: now)
         unifiedMemorySandbox = sandbox
 
         let demoIncident = IncidentSnapshot(
             capturedAt: now.addingTimeInterval(-1_620),
             trigger: .memoryPressureEscalation,
-            triggerSummary: "内存压力升至警告 · Swap 4.8 GiB",
+            triggerSummary: "内存压力曾升至警告 · Swap 4.8 GB",
             totalPhysicalBytes: 64 * giB,
             memoryBreakdown: IncidentMemoryBreakdown(sandbox: sandbox),
             memoryPressureLevel: .warning,
@@ -2323,14 +2315,9 @@ extension AppStore {
             )
         ]
 
-        let demoSandbox = UnifiedMemorySandboxCalculator.calculate(
-            totalPhysicalBytes: 64 * UnifiedMemorySandboxCalculator.giB,
-            wiredBytes: 9 * UnifiedMemorySandboxCalculator.giB,
-            compressedBytes: 4 * UnifiedMemorySandboxCalculator.giB,
-            processSnapshots: [],
-            capturedAt: now,
-            systemUsedBytes: 38 * UnifiedMemorySandboxCalculator.giB
-        )
+        // Demo / snapshot truth only: never fall back (`??`) to a sandbox the host sampler may have
+        // captured, so real host memory can never leak into demo screenshots.
+        let demoSandbox = DemoTelemetryTruth.memorySandbox(capturedAt: now)
         unifiedMemorySandbox = demoSandbox
 
         let plan = LLMTurboPlanner.buildPlan(
@@ -2642,4 +2629,49 @@ extension AppStore {
             ]
         )
     }
+}
+
+/// Single source of truth for synthetic demo / snapshot telemetry.
+///
+/// Every demo surface (menu bar strip, main window, desktop NSPanel cards, live monitor popover,
+/// thermal panel) derives its *current* reading from these values so one capture batch never shows
+/// contradictory numbers (e.g. CPU 18% vs 41%, 42°C vs 57.8°C).
+enum DemoTelemetryTruth {
+    static let cpuPercent: Double = 24
+    static let giB: Int64 = 1_073_741_824
+    /// One demo machine: 64 GB unified memory (matches the memory sandbox, incidents and VRAM guard).
+    static let memoryTotalBytes: Int64 = 64 * giB
+
+    static func memorySandbox(capturedAt: Date) -> UnifiedMemorySandboxSnapshot {
+        UnifiedMemorySandboxCalculator.calculate(
+            totalPhysicalBytes: memoryTotalBytes,
+            wiredBytes: 6 * giB,
+            compressedBytes: 3 * giB,
+            processes: [
+                MemorySandboxProcessInput(pid: 1120, name: "omlx", applicationName: "oMLX", physicalFootprintBytes: 11 * giB),
+                MemorySandboxProcessInput(pid: 2410, name: "Claude", applicationName: "Claude", physicalFootprintBytes: 4 * giB),
+                MemorySandboxProcessInput(pid: 5100, name: "OrbStack", applicationName: "OrbStack", physicalFootprintBytes: 6 * giB),
+                MemorySandboxProcessInput(pid: 7001, name: "Xcode", applicationName: "Xcode", physicalFootprintBytes: 9 * giB)
+            ],
+            localModelPIDs: [1120],
+            agentPIDs: [2410],
+            swapUsedBytes: 1 * giB,
+            swapTotalBytes: 8 * giB,
+            pressureLevel: .normal,
+            capturedAt: capturedAt
+        )
+    }
+
+    /// Used unified memory, derived from the demo memory sandbox (single truth for every surface).
+    static let memoryUsedBytes: Int64 = memorySandbox(capturedAt: Date(timeIntervalSince1970: 0)).totalUsedBytes
+    static let memoryUsedPercent: Double = Double(memoryUsedBytes) / Double(memoryTotalBytes) * 100
+    /// Matches the final bucket of the nominal thermal trajectory (`cpuProfile.last`).
+    static let cpuCelsius: Double = 55.8
+    static let gpuPercent: Double = 22
+    /// Matches `fanProfile.last` and `fanSpeedsRPM[0]`.
+    static let fanRPM: Double = 1_890
+    static let networkDownloadBytesPerSecond: Double = 1_900_000
+    static let networkUploadBytesPerSecond: Double = 180_000
+    /// APFS free space on the startup volume (distinct from "reclaimable cleanup candidates").
+    static let diskFreeBytes: Int64 = 148_000_000_000
 }

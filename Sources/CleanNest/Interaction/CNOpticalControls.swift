@@ -98,6 +98,18 @@ private func cnOpticalAuroraRimGradient(for scheme: ColorScheme, intensity: Doub
     )
 }
 
+private func cnOpticalCosmicRimGradient(intensity: Double = 1.0) -> LinearGradient {
+    LinearGradient(
+        colors: [
+            CNSurfaceTokens.cosmicCopperGlow.opacity(min(1.0, 0.72 * intensity)),
+            CNSurfaceTokens.cosmicAmberGold.opacity(min(1.0, 0.92 * intensity)),
+            CNSurfaceTokens.cosmicChampagne.opacity(min(1.0, 0.80 * intensity))
+        ],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+}
+
 // MARK: - Unified High-Readability Disabled Palette
 
 private struct CNOpticalDisabledSpec {
@@ -174,6 +186,7 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
         var body: some View {
             let isDark = (colorScheme == .dark)
             let isClassic = (visualSkin == .classic)
+            let isCosmic = (visualSkin == .cosmic)
             let reduceTransparency = cnOpticalEffectiveReduceTransparency(
                 env: envReduceTransparency,
                 surfaceState: surfaceState
@@ -193,11 +206,13 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
                     isEnabled
                         ? (isClassic
                             ? Color.white
-                            : (isDark
-                                ? (effectivePressed
-                                    ? (reduceTransparency ? Color(red: 0.03, green: 0.04, blue: 0.06) : Color(red: 0.76, green: 0.94, blue: 1.0))
-                                    : Color(red: 0.97, green: 0.98, blue: 1.0))
-                                : (effectivePressed ? Color(red: 0.04, green: 0.24, blue: 0.34) : Color(red: 0.08, green: 0.10, blue: 0.14))))
+                            : (isCosmic
+                                ? (effectivePressed ? CNSurfaceTokens.cosmicChampagne : CNSurfaceTokens.cosmicPrimaryInk)
+                                : (isDark
+                                    ? (effectivePressed
+                                        ? (reduceTransparency ? Color(red: 0.03, green: 0.04, blue: 0.06) : Color(red: 0.76, green: 0.94, blue: 1.0))
+                                        : Color(red: 0.97, green: 0.98, blue: 1.0))
+                                    : (effectivePressed ? Color(red: 0.04, green: 0.24, blue: 0.34).cosmicWarm(Color(red: 0.340, green: 0.241, blue: 0.170)) : Color(red: 0.08, green: 0.10, blue: 0.14)))))
                         : disabledSpec.ink
                 )
                 .lineLimit(1)
@@ -215,12 +230,39 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
                                     ? CNSurfaceTokens.classicPrimaryAccentHover(for: colorScheme)
                                     : CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
                         )
+                    } else if isCosmic {
+                        ZStack {
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: effectivePressed
+                                            ? [Color(red: 0.075, green: 0.056, blue: 0.040), Color(red: 0.115, green: 0.082, blue: 0.056)]
+                                            : (effectiveHover
+                                                ? [Color(red: 0.175, green: 0.128, blue: 0.090), Color(red: 0.105, green: 0.078, blue: 0.056)]
+                                                : [Color(red: 0.115, green: 0.086, blue: 0.062), Color(red: 0.068, green: 0.052, blue: 0.039)]),
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            CNSurfaceTokens.cosmicCopperGlow.opacity(effectivePressed ? 0.16 : (effectiveHover ? 0.28 : 0.14)),
+                                            CNSurfaceTokens.cosmicAmberGold.opacity(effectivePressed ? 0.20 : (effectiveHover ? 0.26 : 0.12)),
+                                            CNSurfaceTokens.cosmicChampagne.opacity(effectivePressed ? 0.10 : (effectiveHover ? 0.18 : 0.07))
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                        }
                     } else if reduceTransparency {
                         Capsule().fill(
                             isDark
                                 ? (effectivePressed
-                                    ? Color(red: 0.32, green: 0.80, blue: 0.96)
-                                    : (effectiveHover ? Color(red: 0.145, green: 0.205, blue: 0.310) : Color(red: 0.058, green: 0.068, blue: 0.104)))
+                                    ? Color(red: 0.32, green: 0.80, blue: 0.96).cosmicWarm(Color(red: 0.960, green: 0.724, blue: 0.518))
+                                    : (effectiveHover ? Color(red: 0.145, green: 0.205, blue: 0.310).cosmicWarm(Color(red: 0.310, green: 0.220, blue: 0.155)) : Color(red: 0.058, green: 0.068, blue: 0.104)))
                                 : (effectivePressed
                                     ? Color(red: 0.800, green: 0.915, blue: 0.955)
                                     : (effectiveHover ? Color.white : Color(red: 0.985, green: 0.982, blue: 0.974)))
@@ -233,7 +275,7 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
                                         colors: effectivePressed
                                             ? [Color(red: 0.032, green: 0.045, blue: 0.072), Color(red: 0.056, green: 0.088, blue: 0.132)]
                                             : (effectiveHover
-                                                ? [Color(red: 0.118, green: 0.156, blue: 0.232), Color(red: 0.068, green: 0.090, blue: 0.142)]
+                                                ? [Color(red: 0.118, green: 0.156, blue: 0.232).cosmicWarm(Color(red: 0.232, green: 0.166, blue: 0.118)), Color(red: 0.068, green: 0.090, blue: 0.142)]
                                                 : [Color(red: 0.068, green: 0.084, blue: 0.124), Color(red: 0.041, green: 0.049, blue: 0.075)]),
                                         startPoint: .top,
                                         endPoint: .bottom
@@ -307,10 +349,14 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
                         }()
                         Capsule()
                             .strokeBorder(
-                                cnOpticalAuroraRimGradient(
-                                    for: colorScheme,
-                                    intensity: effectivePressed ? 1.25 : (effectiveHover ? (isDark ? 1.18 : 1.32) : (increasedContrast ? 1.1 : 0.88))
-                                ),
+                                isCosmic
+                                    ? cnOpticalCosmicRimGradient(
+                                        intensity: effectivePressed ? 1.18 : (effectiveHover ? 1.12 : (increasedContrast ? 1.05 : 0.82))
+                                    )
+                                    : cnOpticalAuroraRimGradient(
+                                        for: colorScheme,
+                                        intensity: effectivePressed ? 1.25 : (effectiveHover ? (isDark ? 1.18 : 1.32) : (increasedContrast ? 1.1 : 0.88))
+                                    ),
                                 lineWidth: rimWidth
                             )
                     }
@@ -318,11 +364,17 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
                 .shadow(
                     color: (!isEnabled || reduceTransparency || effectivePressed || isClassic)
                         ? .clear
-                        : (isDark
-                            ? CNSurfaceTokens.auroraIce(for: .dark).opacity(effectiveHover ? 0.36 : 0.14)
-                            : CNSurfaceTokens.auroraIce(for: .light).opacity(effectiveHover ? 0.30 : 0.10)),
+                        : (isCosmic
+                            ? CNSurfaceTokens.cosmicAmberGold.opacity(effectiveHover ? 0.28 : 0.12)
+                            : (isDark
+                                ? CNSurfaceTokens.auroraIce(for: .dark).opacity(effectiveHover ? 0.36 : 0.14)
+                                : CNSurfaceTokens.auroraIce(for: .light).opacity(effectiveHover ? 0.30 : 0.10))),
                     radius: effectiveHover ? 14 : 7,
                     y: effectiveHover ? 4.5 : 2.5
+                )
+                .cnLiquidGlassLens(
+                    isCapsule: true,
+                    intensity: isEnabled ? (effectiveHover ? 1.15 : 0.90) : 0.0
                 )
                 .scaleEffect(effectivePressed ? 0.955 : 1.0)
                 .contentShape(Capsule())
@@ -385,9 +437,15 @@ struct CNSecondaryGlassButtonStyle: ButtonStyle {
 
         private func labelForegroundColor(isDark: Bool, disabledSpec: CNOpticalDisabledSpec) -> Color {
             guard isEnabled else { return disabledSpec.ink }
+            if visualSkin == .cosmic {
+                if effectivePressed {
+                    return CNSurfaceTokens.cosmicChampagne
+                }
+                return CNSurfaceTokens.cosmicPrimaryInk.opacity(effectiveHover ? 1.0 : 0.92)
+            }
             if isDark {
                 if effectivePressed {
-                    return Color(red: 0.72, green: 0.88, blue: 0.98)
+                    return Color(red: 0.72, green: 0.88, blue: 0.98).cosmicWarm(Color(red: 0.980, green: 0.841, blue: 0.720))
                 }
                 return Color.white.opacity(effectiveHover ? 0.99 : 0.92)
             }
@@ -400,7 +458,7 @@ struct CNSecondaryGlassButtonStyle: ButtonStyle {
                     return Color(red: 0.024, green: 0.028, blue: 0.042)
                 }
                 return effectiveHover
-                    ? Color(red: 0.162, green: 0.180, blue: 0.232)
+                    ? Color(red: 0.162, green: 0.180, blue: 0.232).cosmicWarm(Color(red: 0.232, green: 0.191, blue: 0.162))
                     : Color(red: 0.092, green: 0.102, blue: 0.136)
             }
             if effectivePressed {
@@ -419,7 +477,7 @@ struct CNSecondaryGlassButtonStyle: ButtonStyle {
                 }
                 if effectiveHover {
                     return [
-                        Color(red: 0.152, green: 0.174, blue: 0.232).opacity(0.96),
+                        Color(red: 0.152, green: 0.174, blue: 0.232).cosmicWarm(Color(red: 0.232, green: 0.185, blue: 0.152)).opacity(0.96),
                         Color(red: 0.102, green: 0.118, blue: 0.162).opacity(0.96)
                     ]
                 }
@@ -456,7 +514,7 @@ struct CNSecondaryGlassButtonStyle: ButtonStyle {
                     isDark
                         ? (effectivePressed
                             ? Color(red: 0.082, green: 0.094, blue: 0.130)
-                            : (effectiveHover ? Color(red: 0.145, green: 0.165, blue: 0.220) : Color(red: 0.102, green: 0.118, blue: 0.165)))
+                            : (effectiveHover ? Color(red: 0.145, green: 0.165, blue: 0.220).cosmicWarm(Color(red: 0.220, green: 0.176, blue: 0.145)) : Color(red: 0.102, green: 0.118, blue: 0.165)))
                         : (effectivePressed
                             ? Color(red: 0.910, green: 0.902, blue: 0.882)
                             : (effectiveHover ? Color(red: 0.968, green: 0.962, blue: 0.948) : Color.white))
@@ -487,7 +545,8 @@ struct CNSecondaryGlassButtonStyle: ButtonStyle {
                 if effectivePressed {
                     return [
                         Color.white.opacity(increasedContrast ? 0.40 : 0.08),
-                        CNSurfaceTokens.auroraIce(for: .dark).opacity(increasedContrast ? 0.90 : 0.56)
+                        (visualSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold : CNSurfaceTokens.auroraIce(for: .dark))
+                            .opacity(increasedContrast ? 0.90 : 0.56)
                     ]
                 }
                 let topAlpha: Double = increasedContrast
@@ -849,6 +908,9 @@ struct CNGhostPillButtonStyle: ButtonStyle {
                         : disabledSpec.ink
                 }
                 if isActive {
+                    if visualSkin == .cosmic {
+                        return CNSurfaceTokens.cosmicAmberGold
+                    }
                     return isDark ? CNSurfaceTokens.auroraIce(for: .dark) : CNSurfaceTokens.accent(for: .light)
                 }
                 if effectiveHover || increasedContrast {
@@ -870,9 +932,11 @@ struct CNGhostPillButtonStyle: ButtonStyle {
                         Capsule().fill(Color.clear)
                     } else if isActive {
                         Capsule().fill(
-                            isDark
-                                ? CNSurfaceTokens.auroraIce(for: .dark).opacity(reduceTransparency ? 0.24 : 0.15)
-                                : CNSurfaceTokens.accent(for: .light).opacity(reduceTransparency ? 0.18 : 0.11)
+                            visualSkin == .cosmic
+                                ? CNSurfaceTokens.cosmicAmberGold.opacity(reduceTransparency ? 0.24 : 0.14)
+                                : (isDark
+                                    ? CNSurfaceTokens.auroraIce(for: .dark).opacity(reduceTransparency ? 0.24 : 0.15)
+                                    : CNSurfaceTokens.accent(for: .light).opacity(reduceTransparency ? 0.18 : 0.11))
                         )
                     } else if effectiveHover {
                         Capsule().fill(
@@ -907,7 +971,9 @@ struct CNGhostPillButtonStyle: ButtonStyle {
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
-                                : cnOpticalAuroraRimGradient(for: colorScheme, intensity: 0.78),
+                                : (visualSkin == .cosmic
+                                    ? cnOpticalCosmicRimGradient(intensity: 0.78)
+                                    : cnOpticalAuroraRimGradient(for: colorScheme, intensity: 0.78)),
                             lineWidth: increasedContrast ? 1.5 : 1.0
                         )
                     } else if effectiveHover || increasedContrast {
@@ -1044,7 +1110,7 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
                                     item.isAlert && count > 0
                                         ? CNTheme.warning
                                         : (isSelected
-                                            ? CNSurfaceTokens.accent(for: colorScheme)
+                                            ? (visualSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold : CNSurfaceTokens.accent(for: colorScheme))
                                             : CNSurfaceTokens.secondaryInk(for: colorScheme, increasedContrast: increasedContrast))
                                 )
                                 .padding(.horizontal, 5.5)
@@ -1075,7 +1141,7 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
                             if visualSkin == .classic {
                                 Capsule().fill(
                                     isDark
-                                        ? Color(red: 0.133, green: 0.153, blue: 0.212)
+                                        ? Color(red: 0.133, green: 0.153, blue: 0.212).cosmicWarm(Color(red: 0.212, green: 0.166, blue: 0.133))
                                         : Color.white
                                 )
                                 .shadow(
@@ -1086,9 +1152,36 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
                             } else if reduceTransparency {
                                 Capsule().fill(
                                     isDark
-                                        ? Color(red: 0.135, green: 0.155, blue: 0.215)
+                                        ? Color(red: 0.135, green: 0.155, blue: 0.215).cosmicWarm(Color(red: 0.215, green: 0.168, blue: 0.135))
                                         : Color.white
                                 )
+                            } else if visualSkin == .cosmic {
+                                ZStack {
+                                    Capsule()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [
+                                                    Color(red: 0.125, green: 0.095, blue: 0.070),
+                                                    Color(red: 0.075, green: 0.056, blue: 0.042)
+                                                ],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                    Capsule()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [
+                                                    CNSurfaceTokens.cosmicCopperGlow.opacity(0.18),
+                                                    CNSurfaceTokens.cosmicAmberGold.opacity(0.16),
+                                                    CNSurfaceTokens.cosmicChampagne.opacity(0.10)
+                                                ],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            )
+                                        )
+                                }
+                                .shadow(color: Color.black.opacity(0.42), radius: 5, y: 2)
                             } else if isDark {
                                 ZStack {
                                     Capsule()
@@ -1161,7 +1254,9 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
                                 Capsule()
                                     .strokeBorder(
                                         isEnabled
-                                            ? cnOpticalAuroraRimGradient(for: colorScheme, intensity: increasedContrast ? 1.05 : 0.78)
+                                            ? (visualSkin == .cosmic
+                                                ? cnOpticalCosmicRimGradient(intensity: increasedContrast ? 1.0 : 0.78)
+                                                : cnOpticalAuroraRimGradient(for: colorScheme, intensity: increasedContrast ? 1.05 : 0.78))
                                             : LinearGradient(
                                                 colors: [CNOpticalDisabledSpec.resolve(scheme: colorScheme, increasedContrast: increasedContrast).stroke],
                                                 startPoint: .leading,
@@ -1188,9 +1283,11 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
                 .fill(
                     visualSkin == .classic
                         ? CNSurfaceTokens.classicInnerBlockFill(for: colorScheme)
-                        : (isDark
-                            ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(reduceTransparency ? 1.0 : 0.90)
-                            : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(reduceTransparency ? 1.0 : 0.86))
+                        : (visualSkin == .cosmic
+                            ? CNSurfaceTokens.cosmicObsidianGlass.opacity(reduceTransparency ? 1.0 : 0.88)
+                            : (isDark
+                                ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(reduceTransparency ? 1.0 : 0.90)
+                                : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(reduceTransparency ? 1.0 : 0.86)))
                 )
         }
         .overlay {
@@ -1287,7 +1384,7 @@ struct CNFilterTagPill: View {
                 if let count {
                     Text(verbatim: "\(count)")
                         .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(isSelected ? CNSurfaceTokens.accent(for: colorScheme) : CNSurfaceTokens.secondaryInk(for: colorScheme))
+                        .foregroundStyle(isSelected ? (visualSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold : CNSurfaceTokens.accent(for: colorScheme)) : CNSurfaceTokens.secondaryInk(for: colorScheme))
                 }
             }
             .foregroundStyle(
@@ -1305,9 +1402,11 @@ struct CNFilterTagPill: View {
                     Capsule().fill(disabledSpec.fill)
                 } else if isSelected {
                     Capsule().fill(
-                        isDark
-                            ? CNSurfaceTokens.auroraIce(for: .dark).opacity(reduceTransparency ? 0.22 : 0.14)
-                            : CNSurfaceTokens.accent(for: .light).opacity(reduceTransparency ? 0.16 : 0.10)
+                        visualSkin == .cosmic
+                            ? CNSurfaceTokens.cosmicAmberGold.opacity(reduceTransparency ? 0.22 : 0.14)
+                            : (isDark
+                                ? CNSurfaceTokens.auroraIce(for: .dark).opacity(reduceTransparency ? 0.22 : 0.14)
+                                : CNSurfaceTokens.accent(for: .light).opacity(reduceTransparency ? 0.16 : 0.10))
                     )
                 } else {
                     Capsule().fill(
@@ -1328,7 +1427,9 @@ struct CNFilterTagPill: View {
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
-                            : cnOpticalAuroraRimGradient(for: colorScheme, intensity: 0.85),
+                            : (visualSkin == .cosmic
+                                ? cnOpticalCosmicRimGradient(intensity: 0.85)
+                                : cnOpticalAuroraRimGradient(for: colorScheme, intensity: 0.85)),
                         lineWidth: increasedContrast ? 1.35 : 1.0
                     )
                 } else {

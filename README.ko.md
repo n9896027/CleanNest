@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[공식 웹사이트 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.21.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.21.0) · [변경 내역](CHANGELOG.md) · [0.21.0 검증 기록](docs/VERIFICATION-0.21.0.md) · [보안](SECURITY.md)
+[공식 웹사이트 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.22.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.22.0) · [변경 내역](CHANGELOG.md) · [0.22.0 검증 기록](docs/VERIFICATION-0.22.0.md) · [보안](SECURITY.md)
 
 </div>
 
@@ -27,31 +27,41 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 공증 설치 프로그램**: [GitHub Releases (`v0.21.0`)](https://github.com/n9896027/CleanNest/releases) 또는 [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`)에서 Universal 2 공증 `CleanNest-0.21.0-87.pkg`를 바로 다운로드할 수 있습니다. Xcode나 터미널이 필요하지 않습니다.
+- **Apple 공증 설치 프로그램**: [GitHub Releases (`v0.22.0`)](https://github.com/n9896027/CleanNest/releases) 또는 [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`)에서 Universal 2 공증 `CleanNest-0.22.0-88.pkg`를 바로 다운로드할 수 있습니다. Xcode나 터미널이 필요하지 않습니다.
 - **17개 도구 읽기 전용 `CleanNestMCP` 내장**: 9개 명령 읽기 전용 `cleannest` CLI와 17개 도구 읽기 전용 stdio MCP 서버를 함께 제공해, AI 코딩 에이전트가 삭제나 프로세스 종료 권한 없이 디스크 사용량, 고아 MCP 프로세스, 포트-Git Worktree 매핑, 통합 메모리 여유, ADE 컨텍스트 세금 및 로컬 CI 낭비를 점검할 수 있습니다.
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest v0.21.0 Warm Porcelain 라이트 개요: 정리 후보 게이지, 디스크·메모리·열전력 카드 및 읽기 전용 스캔">
-      <p align="center"><sub><strong>Warm Porcelain 개요 및 읽기 전용 스캔 (라이트)</strong> · 정리 후보 게이지, 핵심 텔레메트리 카드 3종 및 접이식 실행 원장을 한 화면에 표시</sub></p>
+      <img src="docs/images/readme/cosmic-whale-overview.png" alt="CleanNest v0.22.0 Cosmic Sovereign 플래그십 개요: 1600p 10-bit HEVC 제로카피 시네마 플레이트와 웜 옵시디언 글래스 콘솔">
+      <p align="center"><sub><strong>Cosmic Sovereign(Pro 플래그십)</strong> · 제로카피 <code>2560×1600 30fps 10-bit HEVC</code> 시네마 플레이트(<code>33.6 MB</code> 내장) + 웜 옵시디언 콘솔</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest v0.21.0 Obsidian Night Aurora 다크 개요: 네이티브 Metal 오로라 코어, 실시간 텔레메트리 카드 및 플로팅 내비게이션">
-      <p align="center"><sub><strong>Obsidian Night Aurora 개요 및 실시간 텔레메트리 (다크)</strong> · 네이티브 Metal 오로라 코어와 디스크·메모리·열전력 지표를 플로팅 독 위에 표시</sub></p>
+      <img src="docs/images/readme/settings-three-skins.png" alt="CleanNest v0.22.0 설정 화면의 3단계 스킨 전환 및 33.6 MB 1600p 내장 플레이트 상태">
+      <p align="center"><sub><strong>3단계 스킨 전환 & 오프라인 소재 상태</strong> · 무료 기본 <code>Aurora</code> + 제로 Metal <code>Classic</code>, Pro 전용 <code>Cosmic Sovereign</code>(4K 슬롯 예약)</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/readme/cosmic-menubar-popovers.png" alt="CleanNest v0.22.0 듀얼 메뉴 바 팝오버">
+      <p align="center"><sub><strong>듀얼 메뉴 바 팝오버</strong> · 로컬 모델 런타임 센터와 6개 지표 실시간 모니터</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/readme/cosmic-floating-capsule.png" alt="CleanNest v0.22.0 플로팅 텔레메트리 캡슐 및 데스크톱 3카드">
+      <p align="center"><sub><strong>플로팅 텔레메트리 캡슐 & 데스크톱 3카드</strong> · 라이트 시스템 설정에서도 고대비 다크(<code>16.22:1–18.71:1</code>) 자동 유지</sub></p>
     </td>
   </tr>
 </table>
 
 <p align="center"><sub>합성 데모 데이터(<code>CLEANNEST_DEMO=1</code>) · 실제 로컬 macOS UI · 개인 파일 및 비공개 프로세스 정보 없음</sub></p>
 
-## v0.21.0(Build 87) 주요 업데이트
+## v0.22.0(Build 88) 주요 업데이트
 
-**v0.21.0(Build 87)**는 **단일 스켈레톤 듀얼 스킨 아키텍처(무료 제로 Metal 기본 `Classic` 고대비 UI + 오프라인 `CN1` Pro 영구 잠금 해제 `Aurora` 광학 유리 UI)**를 도입했습니다. 시스템·라이트·다크 외관과 완전히 직교하며 메인 창, 듀얼 메뉴 바 팝오버, 데스크톱 3카드, 적응형 플로팅 캡슐 등 5개 호스트 전체에 실시간 동기화됩니다. 모든 무료 기능은 `Classic`에서 100% 개방되며 미인증 사용자도 메모리 전용으로 `Aurora`를 실시간 체험할 수 있고 `v0.19.1` 설치 프로그램·업데이터 보호 로직은 `0 diff`로 유지됩니다. 로컬에서 **1,148개 자동화 테스트**(실패 0, 조건부 건너뜀 2, 추가 `defaults domains` 0), `CleanNestSelfTest`, 3개 언어 **7,028개 키** 이중 경로 엄격 소스 감사(누락 0, 검토 필요 0, 영어 CJK 누출 0), 정적 접근성 감사(0건), `Tools/check-ui.py --strict`(216 렌더링 / 1,854 키프레임 / 최소 대비 15.99 / 오류 0)를 모두 통과했습니다([CHANGELOG.md](CHANGELOG.md) / [0.21.0 검증 기록](docs/VERIFICATION-0.21.0.md)):
+**v0.22.0(Build 88)**는 **3단계 스킨 아키텍처**로 확장되었습니다. 기존 `0.21.0` Pro 스킨이던 **`Aurora`(옵시디언 `#06070B` / 웜 포슬린 `#F8F6F1` 광학 유리)를 무료 기본값으로 개방**해 제로 Metal **`Classic`**(플랫 고대비·`0.00 FPS`)과 자유롭게 전환할 수 있으며, 모든 핵심 무료 기능은 100% 개방됩니다. 오프라인 Ed25519 `CN1` Pro 라이선스(`$19` Founding Pro / `$79` Team Pack, 일회성 구매·클라우드 계정 없음)는 열 제어/사용자 팬 곡선과 함께 제3의 플래그십 스킨 **`Cosmic Sovereign`**을 잠금 해제하며 미인증 사용자도 메모리 전용 무료 체험이 가능합니다(`UserDefaults` 쓰기 0, 설치 프로그램·업데이터 보호 로직 `0 diff`). 로컬에서 **1,178개 자동화 테스트**(실패 0, 조건부 건너뜀 2, 추가 `defaults domains` 0, `CosmicAerialPlateTests` `24/24`, `HoverParallaxRemovalTests` `4/4`), `CleanNestSelfTest`, 3개 언어 **7,137개 키** 이중 경로 엄격 소스 감사(누락 0, 검토 필요 0, 영어 CJK 누출 0), 정적 접근성 감사(0건), `Tools/check-ui.py --strict`(216 렌더링 / 1,854 키프레임 / 최소 대비 16.21 / 오류 0)를 모두 통과했습니다([CHANGELOG.md](CHANGELOG.md) / [0.22.0 검증 기록](docs/VERIFICATION-0.22.0.md)):
 
-- **`Classic` 제로 Metal 하드 게이트 & `Aurora` 실시간 체험**: `CNMetalShaderCatalog`를 엄격한 지연 초기화로 개편해 `Classic`에서 Metal 미초기화·`0.00 FPS`(정적 2D 60눈금 링)를 보장하며 `Aurora` 체험 종료 시 즉시 `MTKView`를 해제해 `0.00 FPS`로 복귀합니다.
-- **UI 정밀 다듬기 및 설정 무오염**: 영어 개요 CJK 누출 제거, 링 보조 텍스트 여백 개선, `FloatingPillNav` 말줄임 방지, 6개 기본 지표를 모두 표시하는 `736pt` 메뉴 바 팝오버, 호스트 설정 0바이트 쓰기 `EphemeralSnapshotDefaults`를 적용했습니다.
-- **독립 60초 7모드 실측(Build 87)**: `Classic` 4모드 전체 제로 Metal·`0.00 FPS`(`--menubar-only` **0.000% CPU·20.00 MiB**, 데스크톱 3카드 **0.036%·22.50 MiB**, 캡슐 **0.072%·18.83 MiB**, 개요 유휴 **0.062%·36.97 MiB**), `Aurora` 활성 **2.116% CPU·20.68 FPS·226.28 MiB**, 동결 **0.075% CPU·0.00 FPS·65.94 MiB**, 체험 종료 복귀 **0.061% CPU·0.00 FPS·44.52 MiB**.
+- **`Cosmic Sovereign` 제로카피 1600p 10-bit HEVC 엔진**: `AVAssetReader + VTDecompressionSession + CVMetalTextureCache`로 내장 **`33.6 MB`**(`32.05 MiB` / `33,610,957 bytes`) B-프레임 없는 12초 심리스 마스터를 하드웨어 직해; 백그라운드 전환 시 `LiveSurfaceGate`가 즉시 `0.00 FPS` 동결 및 디코더 해제; 오프라인 4K 확장 슬롯은 `Reserved`(무네트워크)로 표기.
+- **흔들림 없는 고정 호버 & 사건의 지평선 마스크**: 전 스킨에서 배경 커서 시차, 독 자석 흔들림, 카드 추적 네온 효과를 제거하고 `.cosmic` `interactionStardust`에 `umbraMask`를 적용했습니다.
+- **독립 60초 4모드 실측(Build 88 + `33.6 MB` 마스터)**: `Classic` 개요 유휴 **0.041% CPU·36.00 MiB·`0.00 FPS`·제로 Metal**, `Cosmic Sovereign` 활성 **3.209% CPU·30.35 FPS·226.81 MiB**, 백그라운드 동결 **0.036% CPU·`0.00 FPS`·64.33 MiB·디코더 `0`**, 체험 종료 `Classic` 복귀 **0.044% CPU·`0.00 FPS`·38.89 MiB·디코더 `0`**.
 
 ## 6대 핵심 기능
 
@@ -100,7 +110,7 @@ brew install --cask n9896027/tap/cleannest
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. 또는 [cleannest.si](https://cleannest.si/)(`dl.cleannest.si` 글로벌 에지 미러) 및 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest)에서 **`CleanNest-0.21.0-87.pkg`**(또는 `CleanNest-0.21.0-87.zip`)를 다운로드합니다.
+1. 또는 [cleannest.si](https://cleannest.si/)(`dl.cleannest.si` 글로벌 에지 미러) 및 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest)에서 **`CleanNest-0.22.0-88.pkg`**(또는 `CleanNest-0.22.0-88.zip`)를 다운로드합니다.
 2. `SHA256SUMS`로 해시를 대조한 뒤 macOS 설치 프로그램에서 `/Applications/CleanNest.app` 설치를 확인합니다.
 3. 일반 사용 및 업데이트 검증은 macOS 기본 `pkgutil` / `spctl`만 사용하며 **Xcode, Command Line Tools, Homebrew가 필요하지 않습니다**(macOS 14 Sonoma 이상, Universal 2 지원).
 
@@ -108,4 +118,4 @@ brew install --cask n9896027/tap/cleannest
 
 클라우드 텔레메트리나 계정 가입이 없으며 `/System`, `/Library`, 홈 루트, `/Volumes`, 심볼릭 링크는 정리 대상에서 제외되고 `rm -rf`를 사용하지 않습니다. 선택형 로컬 AI는 `http://127.0.0.1:<port>/v1`만 허용하며 삭제나 프로세스 종료 권한이 없습니다([SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)).
 
-앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(7,028개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(1,148개, 실패 0, 조건부 건너뜀 2, 신규 `defaults domains` 0), `CleanNestSelfTest`, 엄격 UI 매트릭스(216 렌더링 / 1,854 키프레임), 로컬 빌드 및 정적 점검은 전체 버튼 수동 GUI 상태 매트릭스 검증, 실기 키보드/VoiceOver 점검, 물리적 팬 Mac의 특권 헬퍼 SMC 쓰기, 48시간 연속 상주 테스트, 물리적 Intel 실기, 배터리/팬 없는 Mac, 클린 macOS 14 첫 설치 검증을 대체하지 않습니다. 독립 60초 7모드 실측 결과 `Classic` 4모드 전체 제로 Metal·`0.00 FPS`(`--menubar-only` 20.00 MiB·0.000% CPU, 데스크톱 3카드 22.50 MiB·0.036% CPU, 캡슐 18.83 MiB·0.072% CPU, 개요 유휴 36.97 MiB·0.062% CPU), `Aurora` 활성 2.116% CPU / 20.68 FPS / 226.28 MiB, 2초 유예 후 동결 0.075% CPU / 0.00 FPS / 65.94 MiB, 체험 종료 복귀 0.061% CPU / 0.00 FPS / 44.52 MiB를 기록했습니다([0.21.0 검증 기록](docs/VERIFICATION-0.21.0.md)). 이중 라이선스 모델: 저장소 소스 코드는 [GPL-3.0 License](LICENSE)(기여자 약관은 [CLA.md](CLA.md))를 따르며, 선택형 오프라인 `CN1` 상업 라이선스(로컬 Ed25519 검증, 네트워크 없음)를 제공합니다.
+앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(7,137개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(1,178개, 실패 0, 조건부 건너뜀 2, 신규 `defaults domains` 0, `CosmicAerialPlateTests` 24/24, `HoverParallaxRemovalTests` 4/4), `CleanNestSelfTest`, 엄격 UI 매트릭스(216 렌더링 / 1,854 키프레임), 로컬 빌드 및 정적 점검은 전체 버튼 수동 GUI 상태 매트릭스 검증, 실기 키보드/VoiceOver 점검, 물리적 팬 Mac의 특권 헬퍼 SMC 쓰기, 48시간 연속 상주 테스트, 물리적 Intel 실기, 배터리/팬 없는 Mac, 클린 macOS 14 첫 설치 검증을 대체하지 않습니다. Build 88(`33.6 MB` 내장 마스터) 독립 60초 4모드 실측 결과 `Classic` 개요 유휴 0.041% CPU / 36.00 MiB / `0.00 FPS` / 제로 Metal, `Cosmic Sovereign` 활성 3.209% CPU / 30.35 FPS / 226.81 MiB, 2초 유예 후 동결 0.036% CPU / `0.00 FPS` / 64.33 MiB / 디코더 `0`, 체험 종료 복귀 0.044% CPU / `0.00 FPS` / 38.89 MiB를 기록했습니다([0.22.0 검증 기록](docs/VERIFICATION-0.22.0.md)). 이중 라이선스 모델: 저장소 소스 코드는 [GPL-3.0 License](LICENSE)(기여자 약관은 [CLA.md](CLA.md))를 따르며, 선택형 오프라인 `CN1` 상업 라이선스(`$19` Founding Pro / `$79` Team Pack, 로컬 Ed25519 검증, 네트워크 없음)를 제공합니다.

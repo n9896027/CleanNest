@@ -19,27 +19,40 @@ final class DualSkinArchitectureTests: XCTestCase {
     }
 
     @MainActor
-    func testClassicIsDefaultAndFailsClosedWhenUnlicensed() throws {
-        let defaults = EphemeralSnapshotDefaults(initialValues: [
-            AppStore.preferredVisualSkinKey: CNVisualSkin.aurora.rawValue
-        ])
-        let store = AppStore(
-            settings: defaults,
+    func testFreeDefaultIsV20AuroraAndTamperedCosmicFailsClosedWhenUnlicensed() throws {
+        // Fresh unlicensed user defaults directly to free v20 Aurora
+        let freshDefaults = EphemeralSnapshotDefaults()
+        let freshStore = AppStore(
+            settings: freshDefaults,
             demoModeOverride: false,
             startBackgroundTasks: false,
             proLicenseGate: try makeUnlicensedGate()
         )
-        defer { store.shutdownForTermination() }
+        defer { freshStore.shutdownForTermination() }
+        XCTAssertEqual(CNVisualSkin.allCases, [.classic, .aurora, .cosmic])
+        XCTAssertFalse(freshStore.proLicenseOverview.isProUnlocked)
+        XCTAssertEqual(freshStore.effectiveVisualSkin, .aurora, "Unlicensed users default to free v20 Aurora.")
+        XCTAssertFalse(freshStore.isCosmicPreviewActive)
+        XCTAssertFalse(freshStore.isShowingCosmicTryOnBanner)
 
-        XCTAssertFalse(store.proLicenseOverview.isProUnlocked)
-        XCTAssertEqual(store.effectiveVisualSkin, .classic, "Unlicensed users must fail-closed to Classic even if preferredVisualSkin was tampered.")
-        XCTAssertFalse(store.isAuroraPreviewActive)
-        XCTAssertFalse(store.isShowingAuroraTryOnBanner)
-        XCTAssertFalse(CNMetalShaderCatalog.hasInitializedMetalDevice, "Classic bootstrap must never initialize Metal.")
+        // Tampered `.cosmic` in UserDefaults fails closed back to free `.aurora`
+        let tamperedDefaults = EphemeralSnapshotDefaults(initialValues: [
+            AppStore.preferredVisualSkinKey: CNVisualSkin.cosmic.rawValue
+        ])
+        let tamperedStore = AppStore(
+            settings: tamperedDefaults,
+            demoModeOverride: false,
+            startBackgroundTasks: false,
+            proLicenseGate: try makeUnlicensedGate()
+        )
+        defer { tamperedStore.shutdownForTermination() }
+        XCTAssertEqual(tamperedStore.effectiveVisualSkin, .aurora, "Unlicensed users must fail-closed from tampered .cosmic back to free .aurora.")
+        XCTAssertFalse(tamperedStore.isCosmicPreviewActive)
+        XCTAssertFalse(CNMetalShaderCatalog.hasInitializedMetalDevice, "Headless store init must never initialize Metal.")
     }
 
     @MainActor
-    func testUnlicensedAuroraTryOnIsStrictlyInMemoryAndNeverPersists() throws {
+    func testFreeUserCanPersistClassicAndAuroraWhileCosmicTryOnIsStrictlyInMemory() throws {
         let defaults = EphemeralSnapshotDefaults()
         let gate = try makeUnlicensedGate()
         let store = AppStore(
@@ -50,25 +63,33 @@ final class DualSkinArchitectureTests: XCTestCase {
         )
         defer { store.shutdownForTermination() }
 
-        XCTAssertEqual(store.effectiveVisualSkin, .classic)
-        store.selectVisualSkin(.aurora)
-        XCTAssertTrue(store.isAuroraPreviewActive)
         XCTAssertEqual(store.effectiveVisualSkin, .aurora)
-        XCTAssertTrue(store.isShowingAuroraTryOnBanner)
-        XCTAssertNil(
+
+        // Free user explicitly chooses Classic -> persists and survives restart
+        store.selectVisualSkin(.classic)
+        XCTAssertEqual(store.effectiveVisualSkin, .classic)
+        XCTAssertEqual(defaults.string(forKey: AppStore.preferredVisualSkinKey), CNVisualSkin.classic.rawValue)
+
+        // Free user clicks Pro `.cosmic` -> in-memory try-on only, NEVER persists `.cosmic`
+        store.selectVisualSkin(.cosmic)
+        XCTAssertTrue(store.isCosmicPreviewActive)
+        XCTAssertEqual(store.effectiveVisualSkin, .cosmic)
+        XCTAssertTrue(store.isShowingCosmicTryOnBanner)
+        XCTAssertEqual(
             defaults.string(forKey: AppStore.preferredVisualSkinKey),
-            "Try-on preview must never persist preferredVisualSkin to UserDefaults."
+            CNVisualSkin.classic.rawValue,
+            "Cosmic try-on preview must never overwrite persisted free skin in UserDefaults."
         )
 
-        // Exiting try-on immediately returns to Classic.
-        store.exitAuroraPreview()
-        XCTAssertFalse(store.isAuroraPreviewActive)
+        // Exiting try-on returns to user's persisted free skin (.classic)
+        store.exitCosmicPreview()
+        XCTAssertFalse(store.isCosmicPreviewActive)
         XCTAssertEqual(store.effectiveVisualSkin, .classic)
-        XCTAssertFalse(store.isShowingAuroraTryOnBanner)
+        XCTAssertFalse(store.isShowingCosmicTryOnBanner)
 
-        // Starting try-on again and simulating a fresh app restart resets to Classic.
-        store.startAuroraPreview()
-        XCTAssertEqual(store.effectiveVisualSkin, .aurora)
+        // Restarting app while try-on was active resets back to persisted free skin (.classic)
+        store.startCosmicPreview()
+        XCTAssertEqual(store.effectiveVisualSkin, .cosmic)
 
         let restartedStore = AppStore(
             settings: defaults,
@@ -77,12 +98,17 @@ final class DualSkinArchitectureTests: XCTestCase {
             proLicenseGate: gate
         )
         defer { restartedStore.shutdownForTermination() }
-        XCTAssertFalse(restartedStore.isAuroraPreviewActive)
+        XCTAssertFalse(restartedStore.isCosmicPreviewActive)
         XCTAssertEqual(restartedStore.effectiveVisualSkin, .classic)
+
+        // Switching back to free v20 Aurora persists `.aurora`
+        restartedStore.selectVisualSkin(.aurora)
+        XCTAssertEqual(restartedStore.effectiveVisualSkin, .aurora)
+        XCTAssertEqual(defaults.string(forKey: AppStore.preferredVisualSkinKey), CNVisualSkin.aurora.rawValue)
     }
 
     @MainActor
-    func testProUnlockedPersistsSkinAndFailsClosedOnLicenseRemoval() throws {
+    func testProUnlockedPersistsAllThreeSkinsAndFailsClosedOnLicenseRemoval() throws {
         let defaults = EphemeralSnapshotDefaults()
         let store = AppStore(
             settings: defaults,
@@ -99,42 +125,46 @@ final class DualSkinArchitectureTests: XCTestCase {
             maskedLicenseID: "CN1.•••••TEST",
             issuedAt: Date()
         )
-        store.selectVisualSkin(.aurora)
-        XCTAssertEqual(store.effectiveVisualSkin, .aurora)
-        XCTAssertFalse(store.isShowingAuroraTryOnBanner)
-        XCTAssertEqual(defaults.string(forKey: AppStore.preferredVisualSkinKey), CNVisualSkin.aurora.rawValue)
+        store.selectVisualSkin(.cosmic)
+        XCTAssertEqual(store.effectiveVisualSkin, .cosmic)
+        XCTAssertFalse(store.isShowingCosmicTryOnBanner)
+        XCTAssertEqual(defaults.string(forKey: AppStore.preferredVisualSkinKey), CNVisualSkin.cosmic.rawValue)
 
         // Orthogonal appearance preference switch never alters visual skin
         for appearance in AppAppearancePreference.allCases {
             store.setAppearancePreference(appearance)
-            XCTAssertEqual(store.effectiveVisualSkin, .aurora)
+            XCTAssertEqual(store.effectiveVisualSkin, .cosmic)
         }
 
-        // Switching to Classic persists Classic
+        // Switching to Aurora & Classic persists cleanly
+        store.selectVisualSkin(.aurora)
+        XCTAssertEqual(store.effectiveVisualSkin, .aurora)
+        XCTAssertEqual(defaults.string(forKey: AppStore.preferredVisualSkinKey), CNVisualSkin.aurora.rawValue)
+
         store.selectVisualSkin(.classic)
         XCTAssertEqual(store.effectiveVisualSkin, .classic)
         XCTAssertEqual(defaults.string(forKey: AppStore.preferredVisualSkinKey), CNVisualSkin.classic.rawValue)
 
-        // Team Pack tier also unlocks Aurora
+        // Team Pack tier also unlocks Cosmic
         store.proLicenseOverview = ProLicenseOverview(
             tier: .teamPack,
             seats: 10,
             maskedLicenseID: "CN1.•••••TEAM",
             issuedAt: Date()
         )
-        store.selectVisualSkin(.aurora)
-        XCTAssertEqual(store.effectiveVisualSkin, .aurora)
+        store.selectVisualSkin(.cosmic)
+        XCTAssertEqual(store.effectiveVisualSkin, .cosmic)
 
-        // Losing license fails closed back to Classic
+        // Losing license fails closed from `.cosmic` back to free default `.aurora`
         store.proLicenseOverview = .unlicensed
-        XCTAssertEqual(store.effectiveVisualSkin, .classic)
+        XCTAssertEqual(store.effectiveVisualSkin, .aurora)
     }
 
     @MainActor
-    func testUpgradeNoticeDistinguishesLegacyUpgradeFromFreshInstallAndShowsOnce() throws {
+    func testLegacyUnlicensedUpgradeKeepsFreeV20AuroraSilently() throws {
         let gate = try makeUnlicensedGate()
 
-        // 1. Fresh install: no legacy preferences -> silent, records lastSeenAppVersion.
+        // 1. Fresh install: records lastSeenAppVersion, no downgrade banner.
         let freshDefaults = EphemeralSnapshotDefaults()
         let freshStore = AppStore(
             settings: freshDefaults,
@@ -144,9 +174,10 @@ final class DualSkinArchitectureTests: XCTestCase {
         )
         defer { freshStore.shutdownForTermination() }
         XCTAssertFalse(freshStore.showingUpgradeClassicDefaultNotice)
+        XCTAssertEqual(freshStore.effectiveVisualSkin, .aurora)
         XCTAssertEqual(freshDefaults.string(forKey: AppStore.lastSeenAppVersionKey), CleanNestVersion.current)
 
-        // 2. Legacy v0.20.0 unlicensed upgrade: has appearancePreference, no lastSeenAppVersion -> shows once.
+        // 2. Legacy v0.20.0 unlicensed upgrade keeps free v20 Aurora without nagging downgrade notice.
         let legacyDefaults = EphemeralSnapshotDefaults(initialValues: [
             "appearancePreference": AppAppearancePreference.dark.rawValue
         ])
@@ -157,23 +188,12 @@ final class DualSkinArchitectureTests: XCTestCase {
             proLicenseGate: gate
         )
         defer { upgradedStore.shutdownForTermination() }
-        XCTAssertTrue(upgradedStore.showingUpgradeClassicDefaultNotice)
-        XCTAssertEqual(legacyDefaults.string(forKey: AppStore.lastSeenAppVersionKey), CleanNestVersion.current)
-
-        // Clicking try-on dismisses the upgrade notice and starts Aurora preview.
-        upgradedStore.startAuroraPreview()
         XCTAssertFalse(upgradedStore.showingUpgradeClassicDefaultNotice)
-        XCTAssertTrue(upgradedStore.isAuroraPreviewActive)
+        XCTAssertEqual(upgradedStore.effectiveVisualSkin, .aurora)
 
-        // Second launch with the same defaults must NOT show the upgrade notice again.
-        let secondLaunchStore = AppStore(
-            settings: legacyDefaults,
-            demoModeOverride: false,
-            startBackgroundTasks: false,
-            proLicenseGate: gate
-        )
-        defer { secondLaunchStore.shutdownForTermination() }
-        XCTAssertFalse(secondLaunchStore.showingUpgradeClassicDefaultNotice)
+        upgradedStore.startCosmicPreview()
+        XCTAssertTrue(upgradedStore.isCosmicPreviewActive)
+        XCTAssertEqual(upgradedStore.effectiveVisualSkin, .cosmic)
     }
 
     @MainActor
@@ -328,10 +348,10 @@ final class DualSkinArchitectureTests: XCTestCase {
         _ = try licenseStore.activate(token)
         let unlockedGate = ProLicenseGate(licenseStore: licenseStore)
 
-        // 1. Legacy <= v0.20.0 Pro user has appearancePreference but no preferredVisualSkin yet ->
-        // must smoothly adopt & persist .aurora without showing the unlicensed Classic upgrade notice.
+        // 1. Legacy <= v0.21.0 Pro user upgrading with old default .aurora smoothly adopts .cosmic once.
         let legacyProDefaults = EphemeralSnapshotDefaults(initialValues: [
-            "appearancePreference": AppAppearancePreference.dark.rawValue
+            "appearancePreference": AppAppearancePreference.dark.rawValue,
+            AppStore.preferredVisualSkinKey: CNVisualSkin.aurora.rawValue
         ])
         let store = AppStore(
             settings: legacyProDefaults,
@@ -342,38 +362,50 @@ final class DualSkinArchitectureTests: XCTestCase {
         defer { store.shutdownForTermination() }
 
         XCTAssertTrue(store.proLicenseOverview.isProUnlocked)
-        XCTAssertEqual(store.preferredVisualSkin, .aurora)
-        XCTAssertEqual(store.effectiveVisualSkin, .aurora)
+        XCTAssertEqual(store.preferredVisualSkin, .cosmic)
+        XCTAssertEqual(store.effectiveVisualSkin, .cosmic)
         XCTAssertFalse(store.showingUpgradeClassicDefaultNotice)
-        XCTAssertFalse(store.isAuroraPreviewActive)
+        XCTAssertFalse(store.isCosmicPreviewActive)
+        XCTAssertEqual(
+            legacyProDefaults.string(forKey: AppStore.preferredVisualSkinKey),
+            CNVisualSkin.cosmic.rawValue
+        )
+
+        // 2. Manual switch back to Aurora or Classic persists and survives app restart.
+        store.selectVisualSkin(.aurora)
+        XCTAssertEqual(store.effectiveVisualSkin, .aurora)
         XCTAssertEqual(
             legacyProDefaults.string(forKey: AppStore.preferredVisualSkinKey),
             CNVisualSkin.aurora.rawValue
         )
 
-        // 2. Manual switch back to Classic persists "classic" and survives app restart.
-        store.selectVisualSkin(.classic)
-        XCTAssertEqual(store.effectiveVisualSkin, .classic)
-        XCTAssertEqual(
-            legacyProDefaults.string(forKey: AppStore.preferredVisualSkinKey),
-            CNVisualSkin.classic.rawValue
-        )
-
-        let restartedProStore = AppStore(
+        let restartedAuroraStore = AppStore(
             settings: legacyProDefaults,
             demoModeOverride: false,
             startBackgroundTasks: false,
             proLicenseGate: unlockedGate
         )
-        defer { restartedProStore.shutdownForTermination() }
-        await restartedProStore.bootstrapProStateLightweight()
-        XCTAssertTrue(restartedProStore.proLicenseOverview.isProUnlocked)
-        XCTAssertEqual(restartedProStore.preferredVisualSkin, .classic)
-        XCTAssertEqual(restartedProStore.effectiveVisualSkin, .classic)
+        defer { restartedAuroraStore.shutdownForTermination() }
+        await restartedAuroraStore.bootstrapProStateLightweight()
+        XCTAssertEqual(restartedAuroraStore.preferredVisualSkin, .aurora)
+        XCTAssertEqual(restartedAuroraStore.effectiveVisualSkin, .aurora)
 
-        // 3. Unlicensed user with persisted "aurora" still fails closed to .classic.
+        restartedAuroraStore.selectVisualSkin(.classic)
+        let restartedClassicStore = AppStore(
+            settings: legacyProDefaults,
+            demoModeOverride: false,
+            startBackgroundTasks: false,
+            proLicenseGate: unlockedGate
+        )
+        defer { restartedClassicStore.shutdownForTermination() }
+        await restartedClassicStore.bootstrapProStateLightweight()
+        XCTAssertTrue(restartedClassicStore.proLicenseOverview.isProUnlocked)
+        XCTAssertEqual(restartedClassicStore.preferredVisualSkin, .classic)
+        XCTAssertEqual(restartedClassicStore.effectiveVisualSkin, .classic)
+
+        // 3. Unlicensed user with tampered "cosmic" fails closed to free default `.aurora`.
         let tamperedUnlicensedDefaults = EphemeralSnapshotDefaults(initialValues: [
-            AppStore.preferredVisualSkinKey: CNVisualSkin.aurora.rawValue
+            AppStore.preferredVisualSkinKey: CNVisualSkin.cosmic.rawValue
         ])
         let unlicensedStore = AppStore(
             settings: tamperedUnlicensedDefaults,
@@ -383,7 +415,7 @@ final class DualSkinArchitectureTests: XCTestCase {
         )
         defer { unlicensedStore.shutdownForTermination() }
         XCTAssertFalse(unlicensedStore.proLicenseOverview.isProUnlocked)
-        XCTAssertEqual(unlicensedStore.effectiveVisualSkin, .classic)
+        XCTAssertEqual(unlicensedStore.effectiveVisualSkin, .aurora)
     }
 
     func testSnapshotExplicitPageResolverSupportsHyphenAliasesAndFailsClosedOnUnknown() {
@@ -410,5 +442,46 @@ final class DualSkinArchitectureTests: XCTestCase {
         XCTAssertEqual(NavigationRouteResolver.resolveSnapshotParameters(page: "agent-workspace").legacySurface, .agentWorkspace)
         XCTAssertEqual(NavigationRouteResolver.resolveSnapshotParameters(page: "space-advisor").legacySurface, .spaceAdvisor)
         XCTAssertEqual(NavigationRouteResolver.resolveSnapshotParameters(page: "system-alerts").legacySurface, .devDoctor)
+    }
+
+    @MainActor
+    func testKunpengRoamModeDefaultsToAlwaysAndPersistsOnlyForUnlockedPro() throws {
+        let defaults = EphemeralSnapshotDefaults()
+        let store = AppStore(
+            settings: defaults,
+            demoModeOverride: false,
+            startBackgroundTasks: false,
+            proLicenseGate: try makeUnlicensedGate()
+        )
+        defer { store.shutdownForTermination() }
+
+        XCTAssertEqual(KunpengRoamMode.allCases, [.always, .idleOnly, .off])
+        XCTAssertEqual(store.kunpengRoamMode, .always)
+
+        // Unlicensed try-on Kunpeng roam toggle stays in memory and never persists.
+        store.startCosmicPreview()
+        store.setKunpengRoamMode(.idleOnly)
+        XCTAssertEqual(store.kunpengRoamMode, .idleOnly)
+        XCTAssertNil(defaults.string(forKey: AppStore.kunpengRoamModeKey))
+
+        // Exiting try-on immediately returns to free default .aurora.
+        store.exitCosmicPreview()
+        XCTAssertEqual(store.effectiveVisualSkin, .aurora)
+
+        // Unlocked Pro persists Kunpeng roam mode cleanly across all three options.
+        store.proLicenseOverview = ProLicenseOverview(
+            tier: .foundingPro,
+            seats: 3,
+            maskedLicenseID: "CN1.•••••KUNPG",
+            issuedAt: Date()
+        )
+        store.setKunpengRoamMode(.off)
+        XCTAssertEqual(defaults.string(forKey: AppStore.kunpengRoamModeKey), KunpengRoamMode.off.rawValue)
+
+        store.setKunpengRoamMode(.idleOnly)
+        XCTAssertEqual(defaults.string(forKey: AppStore.kunpengRoamModeKey), KunpengRoamMode.idleOnly.rawValue)
+
+        store.setKunpengRoamMode(.always)
+        XCTAssertEqual(defaults.string(forKey: AppStore.kunpengRoamModeKey), KunpengRoamMode.always.rawValue)
     }
 }

@@ -8,14 +8,22 @@ struct RootView: View {
     @Environment(LiveSurfaceGate.self) private var injectedGate: LiveSurfaceGate?
     @Environment(SurfaceInteractionState.self) private var injectedSurfaceState: SurfaceInteractionState?
 
-    @State private var fallbackGate = LiveSurfaceGate()
-    @State private var fallbackSurfaceState = SurfaceInteractionState()
-    @State private var showingFeatureSearch = (ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_PALETTE"] == "1")
+    @State private var fallbackGate: LiveSurfaceGate = LiveSurfaceGate()
+    @State private var fallbackSurfaceState: SurfaceInteractionState = SurfaceInteractionState()
+    @State private var showingFeatureSearch: Bool = RootView.snapshotPaletteRequested
+    private static let snapshotPaletteRequested: Bool = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_PALETTE"] == "1"
     @State private var routeHistory = RouteNavigationHistory(
         initial: NavigationRouteResolver.resolve(legacySurface: .overview)
     )
     @State private var isApplyingHistoryRoute = false
-    @State private var windowCursorPoint: CGPoint?
+    @State private var shockwaveActive = false
+    @State private var shockwaveStartDate: Date?
+    @State private var shockwaveOriginNorm = CGPoint(x: 0.5, y: 0.5)
+    @State private var shockwaveOutgoingSkin: CNVisualSkin = .aurora
+    @State private var shockwaveTargetSkin: CNVisualSkin = .aurora
+    @State private var shockwaveTask: Task<Void, Never>?
+
+    private static let shockwaveDuration: TimeInterval = 0.65
 
     var syntheticTime: Double? = nil
 
@@ -65,15 +73,117 @@ struct RootView: View {
         activeSkin: CNVisualSkin,
         prototype: SurfaceInteractionState
     ) -> some View {
+        let syntheticProgress = prototype.syntheticShockwaveProgress
+        let isShockwaveRunning = (syntheticProgress != nil) || shockwaveActive
+        let resolvedOrigin = prototype.syntheticShockwaveOrigin ?? shockwaveOriginNorm
+        let resolvedTarget = prototype.syntheticShockwaveTargetSkin ?? (isShockwaveRunning ? shockwaveTargetSkin : activeSkin)
+
+        return Group {
+            if let fixedProgress = syntheticProgress {
+                shockwaveMorphStage(
+                    targetSkin: resolvedTarget,
+                    progress: fixedProgress,
+                    originNorm: resolvedOrigin,
+                    prototype: prototype
+                )
+            } else if shockwaveActive, let start = shockwaveStartDate {
+                TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !shockwaveActive)) { timeline in
+                    let raw = timeline.date.timeIntervalSince(start) / Self.shockwaveDuration
+                    let clamped = min(1.0, max(0.0, raw))
+                    shockwaveMorphStage(
+                        targetSkin: resolvedTarget,
+                        progress: clamped,
+                        originNorm: resolvedOrigin,
+                        prototype: prototype
+                    )
+                }
+            } else {
+                singleSkinStage(skin: activeSkin, prototype: prototype)
+            }
+        }
+    }
+
+    private func singleSkinStage(
+        skin: CNVisualSkin,
+        prototype: SurfaceInteractionState
+    ) -> some View {
         ZStack {
-            // L0 Scene Backdrop (classic flat high-contrast canvas vs aurora obsidian/porcelain)
-            SceneBackdrop(cursorPoint: windowCursorPoint)
+            // L0 Scene Backdrop (classic flat high-contrast canvas vs Cosmic Sovereign 20K GPU / Aurora Hypernova)
+            SceneBackdrop(
+                cursorPoint: nil,
+                thermalLoad: store.auroraThermalLoad,
+                scanBoost: (store.cleanupScanIsActive || store.phase.isBusy || prototype.syntheticSonarPulseProgress != nil) ? 1.0 : 0.0
+            )
 
             if store.snapshotHostsMenuBarPopover {
                 MenuBarPopoverSnapshotHost()
                     .frame(width: 400, height: 736)
-            } else {
-                mainStage(activeSkin: activeSkin, prototype: prototype)
+            } else if !prototype.syntheticStageOnly {
+                mainStage(activeSkin: skin, prototype: prototype)
+            }
+        }
+        .background {
+            GeometryReader { geo in
+                let sz = geo.size
+                Color.clear
+                    .onAppear {
+                        prototype.recordedAnchors["window.size"] = CGPoint(x: sz.width, y: sz.height)
+                        prototype.isOverviewActive = (activeSelection == .overview)
+                    }
+                    .onChange(of: sz) { _, newSize in
+                        prototype.recordedAnchors["window.size"] = CGPoint(x: newSize.width, y: newSize.height)
+                    }
+            }
+        }
+        .environment(\.cnVisualSkin, skin)
+    }
+
+    /// 0.65s Shockwave Portal Skin Morph:
+    /// Renders outgoing skin outside the expanding radial ring and incoming skin inside,
+    /// driven by GPU `[[stitchable]] shockwavePortal` refraction + quad-spectral wavefront ring.
+    private func shockwaveMorphStage(
+        targetSkin: CNVisualSkin,
+        progress: Double,
+        originNorm: CGPoint,
+        prototype: SurfaceInteractionState
+    ) -> some View {
+        let outgoingSkin: CNVisualSkin = (shockwaveOutgoingSkin != targetSkin)
+            ? shockwaveOutgoingSkin
+            : ((targetSkin == .classic) ? .aurora : .classic)
+        let eased = 1.0 - Foundation.pow(1.0 - min(1.0, max(0.0, progress)), 2.2)
+
+        return GeometryReader { geo in
+            let sz = geo.size
+            let cx = sz.width * originNorm.x
+            let cy = sz.height * originNorm.y
+            let maxDX = max(cx, sz.width - cx)
+            let maxDY = max(cy, sz.height - cy)
+            let maxR = CGFloat(Foundation.hypot(Double(maxDX), Double(maxDY))) + 24
+            let currentR = maxR * CGFloat(eased)
+
+            ZStack {
+                // Outgoing skin visible outside the expanding shockwave radius
+                singleSkinStage(skin: outgoingSkin, prototype: prototype)
+
+                // Incoming skin revealed seamlessly inside the shockwave portal
+                singleSkinStage(skin: targetSkin, prototype: prototype)
+                    .mask {
+                        Circle()
+                            .frame(width: max(2, currentR * 2), height: max(2, currentR * 2))
+                            .position(x: cx, y: cy)
+                    }
+
+                // Crisp quad-spectral optical plasma wavefront crest + chromatic dispersion arcs
+                // (never wraps NSViewRepresentable CAMetalLayer in SwiftUI .layerEffect to avoid
+                // system forbidden-placeholder fallback).
+                ShockwaveWavefrontRing(
+                    center: CGPoint(x: cx, y: cy),
+                    radius: currentR,
+                    progress: progress,
+                    isDark: colorScheme == .dark,
+                    toAurora: targetSkin == .aurora
+                )
+                .allowsHitTesting(false)
             }
         }
     }
@@ -86,8 +196,8 @@ struct RootView: View {
         // so real macOS .titled + .fullSizeContentView windows never clip sub-tabs or headers.
         VStack(spacing: 0) {
             topChromeBar(skin: activeSkin)
-            if store.isShowingAuroraTryOnBanner {
-                auroraTryOnBanner
+            if store.isShowingCosmicTryOnBanner {
+                cosmicTryOnBanner
             } else if store.showingUpgradeClassicDefaultNotice && !store.proLicenseOverview.isProUnlocked {
                 upgradeClassicDefaultNoticeBanner
             }
@@ -127,16 +237,27 @@ struct RootView: View {
     private func bottomNavigationBackdrop(skin: CNVisualSkin) -> some View {
         // Subtle bottom anchor behind FloatingPillNav only; never dims content above the pill.
         let base = CNSurfaceTokens.resolvedSceneBase(for: colorScheme, skin: skin)
+        // Cosmic content pages (settings, cleanup …): a taller warm-obsidian fade dims the stray lower
+        // accretion-disk arc behind dense content, while the overview keeps its full cinematic stage.
+        let isCosmicContentPage = skin == .cosmic && activeSelection != .overview
+        let cosmicStops: [Gradient.Stop] = [
+            Gradient.Stop(color: CNSurfaceTokens.cosmicObsidianGlass.opacity(0.0), location: 0.0),
+            Gradient.Stop(color: CNSurfaceTokens.cosmicObsidianGlass.opacity(0.62), location: 0.45),
+            Gradient.Stop(color: base.opacity(0.92), location: 1.0)
+        ]
+        let midOpacity: Double = skin == .classic ? 0.78 : 0.55
+        let endOpacity: Double = skin == .classic ? 0.96 : 0.88
+        let standardStops: [Gradient.Stop] = [
+            Gradient.Stop(color: base.opacity(0.0), location: 0.0),
+            Gradient.Stop(color: base.opacity(midOpacity), location: 0.5),
+            Gradient.Stop(color: base.opacity(endOpacity), location: 1.0)
+        ]
         return LinearGradient(
-            colors: [
-                base.opacity(0.0),
-                base.opacity(skin == .classic ? 0.78 : 0.55),
-                base.opacity(skin == .classic ? 0.96 : 0.88)
-            ],
+            stops: isCosmicContentPage ? cosmicStops : standardStops,
             startPoint: .top,
             endPoint: .bottom
         )
-        .frame(height: 68)
+        .frame(height: isCosmicContentPage ? 220 : 68)
         .allowsHitTesting(false)
     }
 
@@ -146,21 +267,27 @@ struct RootView: View {
         gate: LiveSurfaceGate,
         prototype: SurfaceInteractionState
     ) -> some View {
-        let tintColor = activeSkin == .classic
-            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
-            : CNSurfaceTokens.accent(for: colorScheme)
+        let tintColor: Color = {
+            switch activeSkin {
+            case .classic: return CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+            case .aurora: return CNSurfaceTokens.accent(for: colorScheme)
+            case .cosmic: return CNSurfaceTokens.cosmicAmberGold
+            }
+        }()
         return content
             .coordinateSpace(name: "cn.window")
             .environment(\.cnVisualSkin, activeSkin)
+            .environment(\.cnAuroraMotionTier, store.auroraMotionTier)
+            .environment(\.cnKunpengRoamMode, store.kunpengRoamMode)
             .environment(gate)
             .environment(prototype)
-            .onContinuousHover(coordinateSpace: .named("cn.window")) { phase in
-                handleWindowHover(phase, activeSkin: activeSkin, gate: gate, prototype: prototype)
-            }
             .monospacedDigit()
             .tint(tintColor)
-            .preferredColorScheme(store.appearancePreference.preferredColorScheme)
-            .background(CNWindowChromeConfigurator(appearanceOverride: store.appearancePreference.nsAppearance))
+            // Cosmic Sovereign is an OLED deep-space scene: its chrome always renders in dark appearance.
+            .preferredColorScheme(activeSkin == .cosmic ? .dark : store.appearancePreference.preferredColorScheme)
+            .background(CNWindowChromeConfigurator(
+                appearanceOverride: activeSkin == .cosmic ? NSAppearance(named: .darkAqua) : store.appearancePreference.nsAppearance
+            ))
             .background { workspaceKeyboardShortcuts }
     }
 
@@ -174,14 +301,22 @@ struct RootView: View {
             .onAppear {
                 handleOnAppear(activeSkin: activeSkin, gate: gate)
             }
-            .onChange(of: activeSkin) { _, nextSkin in
-                gate.setClassicSkinStatic(nextSkin == .classic)
+            .onChange(of: activeSkin) { oldSkin, nextSkin in
+                handleVisualSkinMorph(from: oldSkin, to: nextSkin, gate: gate, prototype: prototype)
+            }
+            .onChange(of: store.auroraMotionTier) { _, nextTier in
+                gate.auroraMotionTier = nextTier
             }
             .onChange(of: store.selection) { _, value in
                 handleSelectionChange(value)
             }
             .onChange(of: store.selectedSettingsSection) { _, _ in
                 handleSectionRouteChange(expected: .settings)
+            }
+            .onDisappear {
+                shockwaveTask?.cancel()
+                shockwaveTask = nil
+                shockwaveActive = false
             }
         return withPrimary
             .onChange(of: store.selectedProSection) { _, _ in
@@ -199,14 +334,71 @@ struct RootView: View {
     }
 
     private func handleOnAppear(activeSkin: CNVisualSkin, gate: LiveSurfaceGate) {
+        gate.auroraMotionTier = store.auroraMotionTier
         gate.setClassicSkinStatic(activeSkin == .classic)
         let initial = activeSelection
         store.recordWorkspaceSubItem(initial)
         routeHistory.visit(currentRoute(for: initial))
     }
 
+    private func handleVisualSkinMorph(
+        from oldSkin: CNVisualSkin,
+        to nextSkin: CNVisualSkin,
+        gate: LiveSurfaceGate,
+        prototype: SurfaceInteractionState
+    ) {
+        guard oldSkin != nextSkin else {
+            gate.setClassicSkinStatic(nextSkin == .classic)
+            return
+        }
+        let reduceMotion = (prototype.syntheticReduceMotion ?? false) || gate.reduceMotionActive
+        // Respect Reduce Motion & headless/benchmark immediate transitions (0.00 FPS Classic return).
+        if reduceMotion || CleanNestLaunchContext.isSurfaceBenchmarkRun {
+            shockwaveTask?.cancel()
+            shockwaveTask = nil
+            shockwaveActive = false
+            gate.setClassicSkinStatic(nextSkin == .classic)
+            return
+        }
+
+        shockwaveTask?.cancel()
+        shockwaveOutgoingSkin = oldSkin
+        shockwaveTargetSkin = nextSkin
+        shockwaveOriginNorm = CGPoint(x: 0.5, y: 0.5)
+        shockwaveStartDate = Date()
+        shockwaveActive = true
+
+        if nextSkin != .classic {
+            gate.setClassicSkinStatic(false)
+            if nextSkin == .cosmic {
+                prototype.liveWarpStart = Date()
+            }
+        }
+
+        shockwaveTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(Int(Self.shockwaveDuration * 1000)))
+            guard !Task.isCancelled else { return }
+            shockwaveActive = false
+            shockwaveStartDate = nil
+            prototype.liveWarpStart = nil
+            // Immediately tear down all shaders and lock gate frozen when morph lands on Classic.
+            gate.setClassicSkinStatic(nextSkin == .classic)
+        }
+    }
+
     private func handleSelectionChange(_ value: SidebarItem?) {
         let next = value ?? .overview
+        let wasOverview = activeSurfaceState.isOverviewActive
+        let isNowOverview = (next == .overview)
+        activeSurfaceState.isOverviewActive = isNowOverview
+        if store.effectiveVisualSkin == .aurora,
+           store.auroraMotionTier == .cosmicSovereign,
+           activeGate.isLive,
+           !activeGate.reduceMotionActive,
+           !CleanNestLaunchContext.isSurfaceBenchmarkRun,
+           wasOverview != isNowOverview {
+            activeSurfaceState.liveWarpStart = Date()
+        }
         store.recordWorkspaceSubItem(next)
         guard !isApplyingHistoryRoute else { return }
         routeHistory.visit(currentRoute(for: next))
@@ -242,24 +434,6 @@ struct RootView: View {
             .task(id: activeSelection) {
                 await store.activatePage(activeSelection)
             }
-    }
-
-    private func handleWindowHover(
-        _ phase: HoverPhase,
-        activeSkin: CNVisualSkin,
-        gate: LiveSurfaceGate,
-        prototype: SurfaceInteractionState
-    ) {
-        guard activeSkin == .aurora, gate.isLive, prototype.syntheticCursorPoint == nil else {
-            if windowCursorPoint != nil { windowCursorPoint = nil }
-            return
-        }
-        switch phase {
-        case .active(let pt):
-            windowCursorPoint = pt
-        case .ended:
-            windowCursorPoint = nil
-        }
     }
 
     private func handlePhaseChange(_ newPhase: OperationPhase, prototype: SurfaceInteractionState) {
@@ -311,6 +485,17 @@ struct RootView: View {
                             .frame(height: 1)
                     }
                     .allowsHitTesting(false)
+            } else if skin == .cosmic {
+                LinearGradient(
+                    colors: [
+                        Color.black.opacity(0.76),
+                        Color.black.opacity(0.32),
+                        Color.black.opacity(0.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .allowsHitTesting(false)
             } else {
                 LinearGradient(
                     colors: [
@@ -326,71 +511,67 @@ struct RootView: View {
         }
     }
 
-    /// Single-line 32pt non-modal preview banner directly below `topChromeBar` when unlicensed users try Aurora.
-    private var auroraTryOnBanner: some View {
-        let isDark = (colorScheme == .dark)
-        return HStack(spacing: 10) {
+    /// Single-line 32pt non-modal preview banner directly below `topChromeBar` when unlicensed users try Pro `.cosmic`.
+    private var cosmicTryOnBanner: some View {
+        HStack(spacing: 10) {
             Image(systemName: "sparkles")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(CNSurfaceTokens.auroraIce(for: colorScheme))
-            Text(CNL10n.string("正在试穿 Pro 极光光学玻璃皮肤 · 离线许可买断永久解锁"))
+                .foregroundStyle(CNSurfaceTokens.cosmicAmberGold)
+            Text(CNL10n.string("正在免费试穿 Pro「星海鲲鹏」电影底片操控台 · 原 v20 极光与经典皮肤永久免费"))
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                .foregroundStyle(CNSurfaceTokens.cosmicPrimaryInk)
                 .lineLimit(1)
-                .minimumScaleFactor(0.86)
+                .minimumScaleFactor(0.84)
             Spacer(minLength: 8)
             Button(CNL10n.string("解锁 Pro")) {
-                store.proActivationPromptHint = CNL10n.string("激活离线 CN1 许可即可永久启用 Aurora 极光光学玻璃皮肤与全部 Pro 能力。")
+                store.proActivationPromptHint = CNL10n.string("激活离线 CN1 许可即可永久启用「星海鲲鹏」电影底片操控台与全部 Pro 能力。")
                 store.proActivationFocusRequestID = UUID()
                 store.openProCockpit(section: .turboAndTelemetry)
             }
             .cnPrimaryAuroraButton(size: .mini)
 
             Button(CNL10n.string("退出试穿")) {
-                store.exitAuroraPreview()
+                store.exitCosmicPreview()
             }
             .cnSecondaryGlassButton(size: .mini)
         }
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity)
         .frame(height: 32)
-        .background(
-            isDark
-                ? Color(red: 0.055, green: 0.072, blue: 0.112).opacity(0.92)
-                : Color(red: 0.945, green: 0.968, blue: 0.985).opacity(0.94)
-        )
+        .background(CNSurfaceTokens.cosmicObsidianGlass.opacity(0.92))
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(
                     LinearGradient(
                         colors: [
-                            CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.45),
-                            CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.55),
-                            CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.45)
+                            CNSurfaceTokens.cosmicCopperGlow.opacity(0.32),
+                            CNSurfaceTokens.cosmicAmberGold.opacity(0.58),
+                            CNSurfaceTokens.cosmicChampagne.opacity(0.45),
+                            CNSurfaceTokens.cosmicCopperGlow.opacity(0.28)
                         ],
                         startPoint: .leading,
                         endPoint: .trailing
                     )
                 )
-                .frame(height: 1)
+                .frame(height: 0.8)
         }
     }
 
-    /// One-time non-modal notice for legacy pre-0.21.0 unlicensed users upgrading to the Classic default.
+    /// Optional non-modal banner inviting free users to preview the flagship Pro Cosmic Sovereign console.
     private var upgradeClassicDefaultNoticeBanner: some View {
         let isDark = (colorScheme == .dark)
         return HStack(spacing: 10) {
-            Image(systemName: "info.circle")
+            Image(systemName: "sparkles")
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
-            Text(CNL10n.string("已默认切换为更低功耗的经典清晰皮肤（零动画 / 零 Metal）；原极光玻璃皮肤已归入 Pro 权益，免费功能保持不变。"))
+                .foregroundStyle(CNSurfaceTokens.auroraIce(for: colorScheme))
+            Text(CNL10n.string("v20 极光与 18.1 经典均已永久免费直享；全新 Pro 旗舰「星海鲲鹏」电影底片操控台现已开放免费试穿。"))
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
                 .lineLimit(1)
                 .minimumScaleFactor(0.84)
             Spacer(minLength: 8)
-            Button(CNL10n.string("试穿极光皮肤")) {
-                store.startAuroraPreview()
+            Button(CNL10n.string("免费试穿星海鲲鹏")) {
+                store.startCosmicPreview()
             }
             .cnPrimaryAuroraButton(size: .mini)
 
@@ -427,6 +608,8 @@ struct RootView: View {
 
     private var topRightChromeControls: some View {
         HStack(spacing: 8) {
+            topThreeTierSkinSwitcher
+
             Button {
                 showingFeatureSearch = true
             } label: {
@@ -459,6 +642,72 @@ struct RootView: View {
             .help(CNL10n.string("切换暗色 / 亮色瓷感磨砂主题"))
             .accessibilityLabel(CNL10n.string("切换外观"))
         }
+    }
+
+    private var topThreeTierSkinSwitcher: some View {
+        let active = store.effectiveVisualSkin
+        let isDark = (colorScheme == .dark)
+        return HStack(spacing: 2) {
+            ForEach(CNVisualSkin.allCases) { skin in
+                let selected = (active == skin)
+                Button {
+                    store.selectVisualSkin(skin)
+                } label: {
+                    HStack(spacing: 3) {
+                        if skin == .cosmic {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 9, weight: .semibold))
+                        }
+                        Text(CNL10n.string(skin.shortSwitcherKey))
+                            .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .foregroundStyle(
+                        selected
+                            ? (isDark ? Color.white : Color(red: 0.05, green: 0.10, blue: 0.20))
+                            : CNSurfaceTokens.secondaryInk(for: colorScheme)
+                    )
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background {
+                        if selected {
+                            if skin == .cosmic {
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [
+                                                CNSurfaceTokens.cosmicCopperGlow.opacity(0.36),
+                                                CNSurfaceTokens.cosmicAmberGold.opacity(0.30),
+                                                CNSurfaceTokens.cosmicChampagne.opacity(0.22)
+                                            ],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    .overlay(
+                                        Capsule().strokeBorder(CNSurfaceTokens.cosmicAmberGold.opacity(0.60), lineWidth: 0.7)
+                                    )
+                            } else {
+                                Capsule().fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.white.opacity(isDark ? 0.14 : 0.90),
+                                            Color.white.opacity(isDark ? 0.10 : 0.80)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2.5)
+        .cnGlassCapsule(.l2Floating, showsShadow: false)
     }
 
     // MARK: - Zero-Animation Keyboard Shortcuts (⌘1–6, ⌘,, ⌘[, ⌘])
@@ -692,7 +941,7 @@ private struct SyntheticPointerIndicator: View {
         ZStack(alignment: .topLeading) {
             if pressed {
                 Circle()
-                    .stroke(Color(red: 0.490, green: 0.827, blue: 0.988).opacity(0.50), lineWidth: 1.2)
+                    .stroke(Color(red: 0.490, green: 0.827, blue: 0.988).cosmicWarm(Color(red: 0.988, green: 0.746, blue: 0.534)).opacity(0.50), lineWidth: 1.2)
                     .frame(width: 14, height: 14)
                     .offset(x: -6, y: -6)
             }

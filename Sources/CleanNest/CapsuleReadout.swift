@@ -98,7 +98,8 @@ final class CapsuleReadoutModel: ObservableObject {
         if let watts = sample?.powerFlow.systemLoadWatts, watts.isFinite, watts >= 0 {
             next.watts = String(format: "%.1f W", watts)
         }
-        next.label = secondary.labelKey
+        // "带宽" is unified-memory bandwidth (GB/s); say so, so it never reads as network throughput.
+        next.label = secondary.labelKey == "带宽" ? "内存带宽" : secondary.labelKey
         next.secondary = secondary.formattedValue
         next.count = store.activeLocalModelDescriptors.count
         if value != next { value = next }

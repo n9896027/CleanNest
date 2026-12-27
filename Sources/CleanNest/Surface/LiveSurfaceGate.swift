@@ -57,6 +57,7 @@ final class LiveSurfaceGate {
     private(set) var mode: Mode = .frozen
     private(set) var inputs: Inputs = Inputs()
     private(set) var isInResignGracePeriod: Bool = false
+    var auroraMotionTier: AuroraMotionTier = .cosmicSovereign
 
     /// Deterministic override used exclusively by unit tests and offscreen 60fps demo capture.
     private var modeOverride: Mode?
@@ -78,12 +79,25 @@ final class LiveSurfaceGate {
         inputs.reduceMotion
     }
 
-    var preferredFrameInterval: TimeInterval {
+    /// Target render FPS honoring `LiveSurfaceGate.mode` and `AuroraMotionTier`.
+    /// - `.frozen` -> 0 FPS
+    /// - `.cosmicSovereign` / `.hypernova` -> native 120 FPS (`.live120`) or 60 FPS (`.live60`)
+    /// - `.serene` -> calm 24 FPS flowing nebula
+    var effectiveRenderFPS: Int {
         switch mode {
-        case .live120: return 1.0 / 120.0
-        case .live60: return 1.0 / 60.0
-        case .frozen: return 1.0
+        case .frozen:
+            return 0
+        case .live120:
+            return auroraMotionTier == .serene ? 24 : 120
+        case .live60:
+            return auroraMotionTier == .serene ? 24 : 60
         }
+    }
+
+    var preferredFrameInterval: TimeInterval {
+        let fps = effectiveRenderFPS
+        guard fps > 0 else { return 1.0 }
+        return 1.0 / Double(fps)
     }
 
     init(resignGraceDuration: TimeInterval = 2.0, observeSystem: Bool = false) {
@@ -358,6 +372,9 @@ final class SurfaceInteractionState {
         case completed(summary: String)
     }
 
+    /// Explicit designated initializer keeps call-site type-checking trivial (< 50 ms guard).
+    init() {}
+
     var healthCoreEngine: HealthCoreEngine = .metal
     var metalShaderLoaded: Bool = false
 
@@ -371,6 +388,13 @@ final class SurfaceInteractionState {
     /// `nil` during normal interactive use so all components use live `TimelineView` / CA clocks.
     var syntheticTime: Double? = nil
 
+    /// Deterministic Cosmic Sovereign leviathan clock inside the 13 s loop (`CLEANNEST_SNAPSHOT_SIM_TIME`).
+    /// Rendered through the real `NSWindow` → `MTKView` path; always `nil` in live use.
+    var syntheticSimTime: Double? = nil
+
+    /// Snapshot-only: hide every UI layer above the L0 backdrop to capture the bare wallpaper stage.
+    var syntheticStageOnly: Bool = false
+
     /// Synthetic pointer in the RootView coordinate space (`"cn.window"`), used exclusively
     /// during deterministic visual tests so hover/spotlight effects can be tested without
     /// moving the user's real cursor.
@@ -383,6 +407,37 @@ final class SurfaceInteractionState {
     var syntheticHoldPressing: Bool = false
     var syntheticHoldCompletedPulse: Int = 0
     var syntheticToastHovered: Bool?
+
+    /// Deterministic snapshot freeze hooks for Cosmic Sovereign 65k Kunpeng & Aurora effects (always `nil` in live use).
+    var syntheticShockwaveProgress: Double?
+    var syntheticShockwaveOrigin: CGPoint?
+    var syntheticShockwaveTargetSkin: CNVisualSkin?
+    var syntheticCleanupBurstProgress: Double?
+    var syntheticSonarPulseProgress: Double?
+    var syntheticGlintPhase: Double?
+    var syntheticWarpProgress: Double?
+    var syntheticJetBurstProgress: Double?
+    var syntheticKunpengPhase: Double?
+    var syntheticKunpengSurge: Double?
+    var syntheticKunpengCollapse: Double?
+    var syntheticKunpengScanRadius: Double?
+
+    /// Live Cosmic Sovereign 65k & Astral Kunpeng camera / phase coordination.
+    var singularityNormalizedCenter: CGPoint = CGPoint(x: 0.5, y: 0.44)
+    var cosmicFollowKunpeng: Bool = false
+    var cosmicCameraYaw: Double = -0.12
+    var cosmicCameraPitch: Double = 0.14
+    var cosmicCameraDist: Double = 13.4
+    var cosmicDragPitchOffset: Double = 0.0
+    var cosmicDragYawOffset: Double = 0.0
+    var liveHoldChargeProgress: Double = 0.0
+    var liveJetBurstStart: Date? = nil
+    var liveWarpStart: Date? = nil
+    var liveKunpengSurgeStart: Date? = nil
+    var liveKunpengCollapseStart: Date? = nil
+    var liveKunpengScanStart: Date? = nil
+    var isOverviewActive: Bool = true
+    var subAttractorWeights: (Double, Double, Double, Double) = (0.82, 0.56, 0.70, 0.90)
 
     /// Window-space centers registered by SwiftUI controls for deterministic layout verification.
     var recordedAnchors: [String: CGPoint] = [:]

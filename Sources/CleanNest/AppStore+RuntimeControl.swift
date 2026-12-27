@@ -1339,7 +1339,10 @@ extension AppStore {
 
     func currentWidgetPreviewSnapshot() -> CleanNestWidgetSnapshot {
         if let latestWidgetSnapshot {
-            let newer = unifiedMemorySandbox.flatMap { $0.capturedAt >= latestWidgetSnapshot.generatedAt ? $0 : nil }
+            // Demo / snapshot mode is isolated from the host sampler: only the seeded demo snapshot is shown.
+            let newer = demoMode
+                ? nil
+                : unifiedMemorySandbox.flatMap { $0.capturedAt >= latestWidgetSnapshot.generatedAt ? $0 : nil }
             let liveSandbox = newer.map(WidgetMemorySandboxSummary.init(sandbox:))
                 ?? latestWidgetSnapshot.memorySandbox
             let liveHeadroom = newer?.safeModelHeadroomBytes
@@ -1361,7 +1364,10 @@ extension AppStore {
                 activeLocalModelNames: liveModels.isEmpty ? latestWidgetSnapshot.activeLocalModelNames : liveModels,
                 safeModelHeadroomBytes: liveHeadroom,
                 apfsAvailableBytes: diskFreeBytes > 0 ? diskFreeBytes : latestWidgetSnapshot.apfsAvailableBytes,
-                reclaimableCandidateBytes: max(effectiveReclaimableCandidateBytes, latestWidgetSnapshot.reclaimableCandidateBytes),
+                // Same reclaimable figure as the main window overview (single truth across surfaces).
+                reclaimableCandidateBytes: overviewReclaimableBytes > 0
+                    ? overviewReclaimableBytes
+                    : latestWidgetSnapshot.reclaimableCandidateBytes,
                 orphanMCPCount: effectiveOrphanMCPCount,
                 listeningPortCount: effectiveListeningPortCount,
                 latestIncidentSummary: liveIncident,
@@ -1369,12 +1375,17 @@ extension AppStore {
                 pressureLevel: livePressure
             )
         }
-        let sandbox = unifiedMemorySandbox ?? UnifiedMemorySandboxCalculator.calculate(
-            totalPhysicalBytes: UnifiedMemorySandboxCalculator.physicalMemoryBytes(),
-            wiredBytes: 0,
-            compressedBytes: 0,
-            processes: []
-        )
+        let sandbox: UnifiedMemorySandboxSnapshot
+        if demoMode {
+            sandbox = DemoTelemetryTruth.memorySandbox(capturedAt: unifiedMemorySandbox?.capturedAt ?? Date())
+        } else {
+            sandbox = unifiedMemorySandbox ?? UnifiedMemorySandboxCalculator.calculate(
+                totalPhysicalBytes: UnifiedMemorySandboxCalculator.physicalMemoryBytes(),
+                wiredBytes: 0,
+                compressedBytes: 0,
+                processes: []
+            )
+        }
         let fallbackTimestamp = unifiedMemorySandbox?.capturedAt
             ?? incidentSnapshots.last?.capturedAt
             ?? Date(timeIntervalSince1970: 0)

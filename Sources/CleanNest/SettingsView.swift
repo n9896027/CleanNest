@@ -5,6 +5,9 @@ import CleanNestCore
 
 struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
+    /// Skin-aware accents: `.cosmic` resolves to warm copper / champagne, `.aurora` / `.classic` keep glacial cyan.
+    private var settingsSkin: CNVisualSkin { store.effectiveVisualSkin }
+    @Environment(\.colorScheme) private var colorScheme
     @State private var localAIEndpointDraft = ""
     @State private var localAIServiceModelIDDraft = ""
     @State private var localAIModelPathDraft = ""
@@ -31,14 +34,17 @@ struct SettingsView: View {
                     subtitle: "管理监测、隐私权限、本机模型与只读接口。"
                 )
                 HStack(alignment: .top, spacing: 20) {
-                    sectionNavigation.frame(width: 154)
+                    sectionNavigation.frame(width: 174)
                     Divider()
                     ScrollView {
                         selectedSectionContent
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.bottom, 132)
+                            .padding(.bottom, 128)
                     }
-                    .cnFloatingNavScrollMask()
+                    // Clear zone covers the pill nav plus the gap above it, and a short, steep fade starts right
+                    // below a fully visible card: the next card's header never peeks as a half-faded ghost,
+                    // while the last line of the card above stays fully opaque (1440x900 first screen).
+                    .cnFloatingNavScrollMask(topFadeHeight: 14, clearZoneHeight: 100, fadeHeight: 22)
                 }
         }
         .padding(.horizontal, CNTheme.pagePadding)
@@ -165,7 +171,8 @@ struct SettingsView: View {
     }
 
     private var sectionNavigation: some View {
-        ScrollView {
+        let navAccent = store.effectiveVisualSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold : CNTheme.accent
+        return ScrollView {
             VStack(spacing: 3.5) {
                 ForEach(CleanNestTargetSettingsSection.allCases) { section in
                     let isSelected = activeTargetSection == section
@@ -177,7 +184,7 @@ struct SettingsView: View {
                         HStack(spacing: 9) {
                             Image(systemName: targetSectionSymbol(section))
                                 .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
+                                .foregroundStyle(isSelected ? navAccent : .secondary)
                                 .frame(width: 20)
                             Text(CNL10n.string(section.displayTitleKey))
                                 .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
@@ -190,10 +197,10 @@ struct SettingsView: View {
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: CNSurfaceTokens.innerBlockRadius, style: .continuous)
-                                    .fill(Color.primary.opacity(0.06))
+                                    .fill(store.effectiveVisualSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold.opacity(0.11) : Color.primary.opacity(0.06))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: CNSurfaceTokens.innerBlockRadius, style: .continuous)
-                                            .strokeBorder(CNTheme.accent.opacity(0.32), lineWidth: 0.8)
+                                            .strokeBorder(navAccent.opacity(store.effectiveVisualSkin == .cosmic ? 0.45 : 0.32), lineWidth: 0.8)
                                     )
                             }
                         }
@@ -203,9 +210,11 @@ struct SettingsView: View {
                     .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
                 }
             }
+            .padding(8)
+            .cnGlassSurface(.l1Stage, cornerRadius: 14, showsShadow: false)
             .padding(.bottom, 132)
         }
-        .cnFloatingNavScrollMask()
+        .cnFloatingNavScrollMask(topFadeHeight: 14, clearZoneHeight: 92, fadeHeight: 54)
         .accessibilityLabel("设置分栏")
     }
 
@@ -293,7 +302,7 @@ struct SettingsView: View {
             title: "本地模型独立状态栏图标",
             symbol: "rectangle.stack.badge.play",
             prominence: .quiet,
-            tint: CNTheme.cyan
+            tint: CNTheme.accent(for: settingsSkin)
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
@@ -335,7 +344,7 @@ struct SettingsView: View {
                     status: store.builtInEngineStatusText,
                     detail: store.builtInEngineDetailText,
                     symbol: "gearshape.2",
-                    tint: CNTheme.success,
+                    tint: CNTheme.success(for: settingsSkin),
                     section: .general
                 )
                 readinessItem(
@@ -343,7 +352,7 @@ struct SettingsView: View {
                     status: store.localAIIsReady ? "模型已连接" : "等待设置",
                     detail: store.localAIIsReady ? store.localAIModelDisplayName : "普通扫描仍可继续使用。",
                     symbol: "brain.head.profile",
-                    tint: store.localAIIsReady ? CNTheme.cyan : CNTheme.warning,
+                    tint: store.localAIIsReady ? CNTheme.accent(for: settingsSkin) : CNTheme.warning,
                     section: .localAI
                 )
                 readinessItem(
@@ -351,14 +360,14 @@ struct SettingsView: View {
                     status: fullDiskAccessStatusText,
                     detail: "由 CleanNest 自身实测",
                     symbol: "lock.shield",
-                    tint: store.fullDiskAccessProbeResult == .accessible ? CNTheme.success : CNTheme.warning,
+                    tint: store.fullDiskAccessProbeResult == .accessible ? CNTheme.success(for: settingsSkin) : CNTheme.warning,
                     section: .scanAndPrivacy
                 )
             }
             VStack(spacing: 10) {
-                readinessItem(title: "本地引擎", status: store.builtInEngineStatusText, detail: store.builtInEngineDetailText, symbol: "gearshape.2", tint: CNTheme.success, section: .general)
-                readinessItem(title: "本机 AI 分析", status: store.localAIIsReady ? "模型已连接" : "等待设置", detail: store.localAIIsReady ? store.localAIModelDisplayName : "普通扫描仍可继续使用。", symbol: "brain.head.profile", tint: store.localAIIsReady ? CNTheme.cyan : CNTheme.warning, section: .localAI)
-                readinessItem(title: "文件访问", status: fullDiskAccessStatusText, detail: "由 CleanNest 自身实测", symbol: "lock.shield", tint: store.fullDiskAccessProbeResult == .accessible ? CNTheme.success : CNTheme.warning, section: .scanAndPrivacy)
+                readinessItem(title: "本地引擎", status: store.builtInEngineStatusText, detail: store.builtInEngineDetailText, symbol: "gearshape.2", tint: CNTheme.success(for: settingsSkin), section: .general)
+                readinessItem(title: "本机 AI 分析", status: store.localAIIsReady ? "模型已连接" : "等待设置", detail: store.localAIIsReady ? store.localAIModelDisplayName : "普通扫描仍可继续使用。", symbol: "brain.head.profile", tint: store.localAIIsReady ? CNTheme.accent(for: settingsSkin) : CNTheme.warning, section: .localAI)
+                readinessItem(title: "文件访问", status: fullDiskAccessStatusText, detail: "由 CleanNest 自身实测", symbol: "lock.shield", tint: store.fullDiskAccessProbeResult == .accessible ? CNTheme.success(for: settingsSkin) : CNTheme.warning, section: .scanAndPrivacy)
             }
         }
     }
@@ -409,25 +418,106 @@ struct SettingsView: View {
         .accessibilityHint("打开" + section.title + "设置")
     }
 
+    /// One balanced row of the cinematic-background card: icon · title/detail · status capsule (no dead gap).
+    private func cosmicPlateRow(symbol: String, title: String, detail: String, status: String, isActive: Bool) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isActive ? CNSurfaceTokens.cosmicAmberGold : CNSurfaceTokens.cosmicSecondaryInk)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                Text(detail)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            Text(status)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(isActive ? CNSurfaceTokens.cosmicChampagne : CNSurfaceTokens.cosmicSecondaryInk)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2.5)
+                .background(
+                    (isActive ? CNSurfaceTokens.cosmicAmberGold.opacity(0.16) : Color.white.opacity(0.05)),
+                    in: Capsule()
+                )
+                .overlay(Capsule().strokeBorder(CNSurfaceTokens.cosmicCopperHairline, lineWidth: 0.5))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+    }
+
+    private func skinTierOptionCard(
+        skin: CNVisualSkin,
+        badgeKey: String,
+        titleKey: String,
+        detailKey: String,
+        isSelected: Bool,
+        isProLocked: Bool
+    ) -> some View {
+        let isDark = (colorScheme == .dark)
+        let accent: Color = {
+            switch skin {
+            case .classic: return CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+            case .aurora: return CNSurfaceTokens.auroraEmerald(for: colorScheme)
+            case .cosmic: return CNSurfaceTokens.cosmicAmberGold
+            }
+        }()
+        return Button {
+            store.selectVisualSkin(skin)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(CNL10n.string(badgeKey))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(isSelected ? accent : .secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(
+                            accent.opacity(isSelected ? (isDark ? 0.20 : 0.14) : (isDark ? 0.08 : 0.06)),
+                            in: Capsule()
+                        )
+                    Spacer(minLength: 4)
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : (isProLocked ? "sparkles" : "circle"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(isSelected ? accent : .secondary)
+                }
+                Text(CNL10n.string(titleKey))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.86)
+                Text(CNL10n.string(detailKey))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(11)
+            .background(
+                (isDark
+                    ? Color(red: 0.040, green: 0.052, blue: 0.090).opacity(isSelected ? 0.92 : 0.62)
+                    : Color.white.opacity(isSelected ? 0.96 : 0.72)),
+                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? accent.opacity(isDark ? 0.85 : 0.72) : Color.secondary.opacity(0.22),
+                        lineWidth: isSelected ? 1.35 : 0.8
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     private var appearanceCard: some View {
         let isPro = store.proLicenseOverview.isProUnlocked
-        let skinControl = CNSegmentedFilterBar(
-            items: [
-                CNSegmentedFilterItem(
-                    id: CNVisualSkin.classic,
-                    title: CNL10n.string("经典清晰 Classic")
-                ),
-                CNSegmentedFilterItem(
-                    id: CNVisualSkin.aurora,
-                    title: CNL10n.string(isPro ? "极光玻璃 Aurora" : "极光玻璃 Aurora · Pro")
-                )
-            ],
-            selection: Binding(
-                get: { store.effectiveVisualSkin },
-                set: { store.selectVisualSkin($0) }
-            ),
-            scrollsHorizontally: false
-        )
+        let activeSkin = store.effectiveVisualSkin
         let appearanceControl = CNSegmentedFilterBar(
             items: AppAppearancePreference.allCases.map { pref in
                 CNSegmentedFilterItem(
@@ -446,45 +536,92 @@ struct SettingsView: View {
             title: "界面外观",
             symbol: "sun.max",
             prominence: .prominent,
-            tint: CNTheme.accent
+            tint: activeSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold : CNTheme.accent
         ) {
             VStack(alignment: .leading, spacing: 14) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("界面皮肤")
-                                .font(.system(size: 13.5, weight: .semibold))
-                            Text(
-                                isPro
-                                    ? CNL10n.string("经典清晰皮肤采用高对比实色与零 Metal 静态渲染；极光玻璃皮肤启用多层光学材质与 Metal 极光核心。")
-                                    : CNL10n.string("默认免费启用高对比零 Metal 经典清晰皮肤；未激活许可也可直接切换至极光玻璃全站实时试穿。")
-                            )
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 12)
-                        skinControl
-                            .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(CNL10n.string("三阶界面皮肤"))
+                        .font(.system(size: 13.5, weight: .semibold))
+                    Text(CNL10n.string("经典与极光两款外观永久免费；星海鲲鹏是 Pro 专属的电影级外观，未激活也可随时免费体验，退出后不会保留。"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(alignment: .top, spacing: 10) {
+                        skinTierOptionCard(
+                            skin: .classic,
+                            badgeKey: "免费 · 最省电",
+                            titleKey: CNVisualSkin.classic.displayTitleKey,
+                            detailKey: "纯平高对比界面，不运行动态背景，最省电。",
+                            isSelected: activeSkin == .classic,
+                            isProLocked: false
+                        )
+                        skinTierOptionCard(
+                            skin: .aurora,
+                            badgeKey: "免费默认",
+                            titleKey: CNVisualSkin.aurora.displayTitleKey,
+                            detailKey: "原版黑曜夜光与暖白瓷玻璃质感，搭配轻柔的极光动态背景。",
+                            isSelected: activeSkin == .aurora,
+                            isProLocked: false
+                        )
+                        skinTierOptionCard(
+                            skin: .cosmic,
+                            badgeKey: isPro ? "Pro 已解锁" : (store.isShowingCosmicTryOnBanner ? "体验中" : "Pro · 可免费体验"),
+                            titleKey: CNVisualSkin.cosmic.displayTitleKey,
+                            detailKey: "1600p 高清黑洞星海动态背景，搭配暖铜金色界面。",
+                            isSelected: activeSkin == .cosmic,
+                            isProLocked: !isPro
+                        )
                     }
+                }
+
+                if activeSkin == .cosmic {
+                    let plateStatus = CosmicPlateCatalog.statusSummary()
+                    CNOpticalDivider()
+
                     VStack(alignment: .leading, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("界面皮肤")
+                        HStack(alignment: .center, spacing: 10) {
+                            Image(systemName: "film.stack")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(CNSurfaceTokens.cosmicAmberGold)
+                            Text(CNL10n.string("电影级背景素材"))
                                 .font(.system(size: 13.5, weight: .semibold))
-                            Text(
-                                isPro
-                                    ? CNL10n.string("经典清晰皮肤采用高对比实色与零 Metal 静态渲染；极光玻璃皮肤启用多层光学材质与 Metal 极光核心。")
-                                    : CNL10n.string("默认免费启用高对比零 Metal 经典清晰皮肤；未激活许可也可直接切换至极光玻璃全站实时试穿。")
+                            Spacer(minLength: 8)
+                            Text(CNL10n.string(plateStatus.bundled1600pReady ? "已内置 · 离线可用" : "未找到内置素材"))
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(plateStatus.bundled1600pReady ? CNSurfaceTokens.cosmicChampagne : CNTheme.warning)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2.5)
+                                .background(CNSurfaceTokens.cosmicAmberGold.opacity(0.14), in: Capsule())
+                        }
+                        VStack(spacing: 0) {
+                            cosmicPlateRow(
+                                symbol: plateStatus.bundled1600pReady ? "checkmark.seal.fill" : "exclamationmark.triangle",
+                                title: CNL10n.string("1600p 高清背景"),
+                                detail: "2560×1600 · 30 fps · \(plateStatus.formattedBundledSize)",
+                                status: CNL10n.string(plateStatus.bundled1600pReady ? "已内置" : "未找到"),
+                                isActive: plateStatus.bundled1600pReady
                             )
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            Rectangle()
+                                .fill(CNSurfaceTokens.cosmicCopperHairline)
+                                .frame(height: 0.5)
+                                .padding(.leading, 38)
+                            cosmicPlateRow(
+                                symbol: plateStatus.onDemand4KReady ? "checkmark.seal.fill" : "square.and.arrow.down",
+                                title: CNL10n.string("4K 超清扩展包"),
+                                detail: CNL10n.string("预留 4K 超清离线扩展槽位，当前内置 1600p 高清背景已就绪"),
+                                status: CNL10n.string(plateStatus.onDemand4KReady ? "已安装" : "预留"),
+                                isActive: plateStatus.onDemand4KReady
+                            )
                         }
-                        HStack {
-                            Spacer(minLength: 0)
-                            skinControl
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
+                        .background(
+                            CNSurfaceTokens.cosmicAmberGold.opacity(0.045),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(CNSurfaceTokens.cosmicCopperHairline, lineWidth: 0.7)
+                        )
                     }
                 }
 
@@ -495,7 +632,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("明暗外观")
                                 .font(.system(size: 13.5, weight: .semibold))
-                            Text("经典清晰与极光玻璃两套皮肤均完整支持跟随系统、亮色与暗色模式。")
+                            Text(CNL10n.string("经典清晰与极光玻璃两套皮肤均完整支持跟随系统、亮色与暗色模式（星海鲲鹏固定为深空暗色）。"))
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -508,7 +645,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("明暗外观")
                                 .font(.system(size: 13.5, weight: .semibold))
-                            Text("经典清晰与极光玻璃两套皮肤均完整支持跟随系统、亮色与暗色模式。")
+                            Text(CNL10n.string("经典清晰与极光玻璃两套皮肤均完整支持跟随系统、亮色与暗色模式（星海鲲鹏固定为深空暗色）。"))
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -525,11 +662,11 @@ struct SettingsView: View {
     }
 
     private var engineCard: some View {
-        SurfaceCard(title: "内置原生引擎", symbol: "gearshape.2", tint: CNTheme.cyan) {
+        SurfaceCard(title: "内置原生引擎", symbol: "gearshape.2", tint: CNTheme.accent(for: settingsSkin)) {
             VStack(spacing: 14) {
                 HStack(spacing: 12) {
                     Circle()
-                        .fill(CNTheme.success)
+                        .fill(CNTheme.success(for: settingsSkin))
                         .frame(width: 9, height: 9)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(store.builtInEngineDisplayName)
@@ -557,7 +694,7 @@ struct SettingsView: View {
             title: "菜单栏实时监测",
             symbol: "menubar.rectangle",
             prominence: .prominent,
-            tint: CNTheme.cyan
+            tint: CNTheme.accent(for: settingsSkin)
         ) {
             VStack(alignment: .leading, spacing: 15) {
                 HStack(alignment: .center, spacing: 12) {
@@ -848,7 +985,7 @@ struct SettingsView: View {
 
                 HStack(alignment: .top, spacing: 9) {
                     Image(systemName: "lock.shield")
-                        .foregroundStyle(CNTheme.success)
+                        .foregroundStyle(CNTheme.success(for: settingsSkin))
                         .padding(.top, 1)
                     Text("指标按你选定的频率在本机读取，不保存网络地址，不上传；退出 CleanNest 后采样立即停止。温度、GPU 和风扇取决于当前硬件是否提供可读计数；菜单栏监测本身不控制风扇，也不要求管理员密码。")
                         .font(.caption)
@@ -1066,7 +1203,7 @@ struct SettingsView: View {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.left.and.right.square")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(CNTheme.cyan)
+                    .foregroundStyle(CNTheme.accent(for: settingsSkin))
                 Text("菜单栏排布预览（可拖拽调整顺序）")
                     .font(.caption.weight(.semibold))
                 Spacer()
@@ -1109,7 +1246,7 @@ struct SettingsView: View {
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                                     .strokeBorder(
                                         draggedMenuBarMetric == metric
-                                            ? CNTheme.cyan
+                                            ? CNTheme.accent(for: settingsSkin)
                                             : CNTheme.hairline,
                                         lineWidth: draggedMenuBarMetric == metric ? 1.1 : 0.65
                                     )
@@ -1178,7 +1315,7 @@ struct SettingsView: View {
 
             Text(menuBarMetricAvailability(metric))
                 .font(.caption2)
-                .foregroundStyle(menuBarMetricIsAvailable(metric) ? CNTheme.success : .secondary)
+                .foregroundStyle(menuBarMetricIsAvailable(metric) ? CNTheme.success(for: settingsSkin) : .secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             CNAuroraSegmentedControl(
@@ -1210,7 +1347,7 @@ struct SettingsView: View {
     }
 
     private var permissionCard: some View {
-        SurfaceCard(title: "安全与权限", symbol: "lock.shield", tint: CNTheme.success) {
+        SurfaceCard(title: "安全与权限", symbol: "lock.shield", tint: CNTheme.success(for: settingsSkin)) {
             VStack(spacing: 0) {
                 settingsRow(
                     symbol: "externaldrive.badge.checkmark",
@@ -1309,7 +1446,7 @@ struct SettingsView: View {
             title: "本机 AI 分析",
             symbol: "brain.head.profile",
             prominence: .prominent,
-            tint: CNTheme.mint
+            tint: CNTheme.accentSecondary(for: settingsSkin)
         ) {
             VStack(spacing: 14) {
                 HStack(spacing: 12) {
@@ -1390,7 +1527,7 @@ struct SettingsView: View {
 
                     if let model = selectedLocalAIModel {
                         HStack(spacing: 11) {
-                            CNIconTile(symbol: "cpu", tint: CNTheme.mint, size: 34)
+                            CNIconTile(symbol: "cpu", tint: CNTheme.accentSecondary(for: settingsSkin), size: 34)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(model.displayName)
                                     .font(.caption.weight(.semibold))
@@ -1492,7 +1629,7 @@ struct SettingsView: View {
                                 .lineLimit(1)
                         }
                     }
-                    .tint(CNTheme.mint)
+                    .tint(CNTheme.accentSecondary(for: settingsSkin))
                     .padding(12)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                     .overlay(
@@ -1570,7 +1707,7 @@ struct SettingsView: View {
 
     private var localAIStatusColor: Color {
         switch store.localAIServiceState {
-        case .ready: return CNTheme.success
+        case .ready: return CNTheme.success(for: settingsSkin)
         case .checking, .starting, .stopping: return CNTheme.accent
         case .disabled, .unchecked: return Color.secondary
         case .unavailable: return CNTheme.warning
@@ -1741,7 +1878,7 @@ struct SettingsView: View {
     }
 
     private var activityStorageCard: some View {
-        SurfaceCard(title: "活动与累计成果", symbol: "clock.arrow.circlepath", tint: CNTheme.mint) {
+        SurfaceCard(title: "活动与累计成果", symbol: "clock.arrow.circlepath", tint: CNTheme.accentSecondary(for: settingsSkin)) {
             VStack(spacing: 0) {
                 settingsRow(
                     symbol: "list.bullet.rectangle",
@@ -1776,7 +1913,7 @@ struct SettingsView: View {
     }
 
     private var cliCard: some View {
-        SurfaceCard(title: "只读命令行工具（cleannest CLI）", symbol: "apple.terminal", tint: CNTheme.cyan) {
+        SurfaceCard(title: "只读命令行工具（cleannest CLI）", symbol: "apple.terminal", tint: CNTheme.accent(for: settingsSkin)) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -1839,7 +1976,7 @@ struct SettingsView: View {
                     if let feedback = cliCopyFeedback {
                         Label(feedback, systemImage: "checkmark.circle.fill")
                             .font(.caption)
-                            .foregroundStyle(CNTheme.success)
+                            .foregroundStyle(CNTheme.success(for: settingsSkin))
                     }
                 }
 
@@ -1967,7 +2104,7 @@ struct SettingsView: View {
     }
 
     private var mcpCard: some View {
-        SurfaceCard(title: "只读 MCP", symbol: "terminal", tint: CNTheme.mint) {
+        SurfaceCard(title: "只读 MCP", symbol: "terminal", tint: CNTheme.accentSecondary(for: settingsSkin)) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -1988,7 +2125,7 @@ struct SettingsView: View {
                 if let msg = store.cliMCPIntegrationMessage {
                     HStack(spacing: 8) {
                         Image(systemName: store.cliMCPIntegrationIsWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                            .foregroundStyle(store.cliMCPIntegrationIsWarning ? CNTheme.warning : CNTheme.success)
+                            .foregroundStyle(store.cliMCPIntegrationIsWarning ? CNTheme.warning : CNTheme.success(for: settingsSkin))
                         Text(msg)
                             .font(.caption)
                             .foregroundStyle(store.cliMCPIntegrationIsWarning ? CNTheme.warning : .primary)
@@ -1996,7 +2133,7 @@ struct SettingsView: View {
                     }
                     .padding(10)
                     .background(
-                        (store.cliMCPIntegrationIsWarning ? CNTheme.warning : CNTheme.success).opacity(0.09),
+                        (store.cliMCPIntegrationIsWarning ? CNTheme.warning : CNTheme.success(for: settingsSkin)).opacity(0.09),
                         in: RoundedRectangle(cornerRadius: 9)
                     )
                 }
@@ -2061,7 +2198,7 @@ struct SettingsView: View {
                     if let feedback = mcpCopyFeedback {
                         Label(feedback, systemImage: "checkmark.circle.fill")
                             .font(.caption)
-                            .foregroundStyle(CNTheme.success)
+                            .foregroundStyle(CNTheme.success(for: settingsSkin))
                     }
                 }
 
@@ -2218,7 +2355,7 @@ struct SettingsView: View {
     }
 
     private var aboutCard: some View {
-        SurfaceCard(title: "关于 CleanNest", brandMark: true, tint: CNTheme.mint) {
+        SurfaceCard(title: "关于 CleanNest", brandMark: true, tint: CNTheme.accentSecondary(for: settingsSkin)) {
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 16) {
                     CNNestMark(size: 58)
@@ -2287,7 +2424,7 @@ struct SettingsView: View {
                     .padding(.vertical, 15)
 
                 HStack(spacing: 12) {
-                    CNIconTile(symbol: "doc.text.magnifyingglass", tint: CNTheme.mint, size: 30)
+                    CNIconTile(symbol: "doc.text.magnifyingglass", tint: CNTheme.accentSecondary(for: settingsSkin), size: 30)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("开源协议与贡献者约定")
                             .font(.subheadline.weight(.medium))

@@ -4,6 +4,37 @@
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-27
+
+### Added
+
+- **Three-tier skin architecture (`Classic` / `Aurora` / `Cosmic Sovereign`) with expanded free default**:
+  - Graduated `Aurora` (`#06070B` obsidian night / `#F8F6F1` warm porcelain multi-layer optical glass, previously Pro-only in `0.21.0`) to the **free default** alongside **`Classic`** (flat high-contrast zero-Metal, `0.00 FPS`), letting all users switch freely between `Aurora` and `Classic` while keeping every scanning, cleanup, uninstall, Agent worktree/model slimming, read-only thermal telemetry, menu bar, and desktop card capability 100% unlocked.
+  - Introduced the Pro-exclusive third flagship skin **`Cosmic Sovereign`** (unlocked permanently via offline Ed25519 `CN1` license — `$19` Founding Pro / `$79` Team Pack, one-time purchase with zero cloud accounts; unlicensed users can live-preview strictly in memory with zero `UserDefaults` write-through).
+- **Hardware zero-copy 1600p 10-bit HEVC cinema plate engine for `Cosmic Sovereign`**:
+  - Added the `AVAssetReader` + `VTDecompressionSession` + `CVMetalTextureCache` pure-compute Metal composite pipeline (`CosmicPlateReaderLoop`, `CosmicAerialEngine`, `CosmicAerialView`, `CosmicPlateCatalog`) driving a bundled **`33.6 MB`** (`32.05 MiB` / `33,610,957 bytes`) `2560×1600` `30fps` `10-bit HEVC (hvc1)` B-frame-free seamless 12.0s breaching-whale accretion cinema master (`Resources/CosmicPlates/cosmic_gargantua_1600p.mp4`), with a reserved offline fail-closed 4K expansion slot (`预留` / `Reserved` / `預留`, zero background network calls).
+  - Paired the stage with a warm-obsidian minimalist copper-gold glass console that automatically locks desktop floating panels to deep-obsidian high contrast (`16.22:1–18.71:1`) even under macOS Light appearance, while `LiveSurfaceGate` instantaneously freezes background windows to `0.00 FPS` on a latched private frame and destroys the hardware video decoder.
+- **Standalone offline reference baking tool & expanded regression coverage**:
+  - Added an offline Keplerian accretion-disk Metal reference baking tool for look-development calibration, `CosmicAerialPlateTests` (`24/24` tests covering `hvc1` metadata, B-frame-free monotonic PTS, seamless boundary RMSE, OLED pure-black zenith decode, terminal fuse recovery, and `33.6 MB` UI size formatting), and `HoverParallaxRemovalTests` (`4/4` tests).
+
+### Changed
+
+- **Rock-steady zero-sway hover interactions across all skins**:
+  - Removed pointer-driven backdrop UV parallax shift, whole-window `onContinuousHover` tracking, magnetic `FloatingPillNav` icon displacement, and chasing radial neon card sweeps across all skins, replacing them with calm in-place static hover states (`0` horizontal/vertical displacement, `0` 3D tilt).
+- **Event-horizon umbra masking & decimal storage formatting**:
+  - Masked `interactionStardust` with `umbraMask` in both `cosmicAerialFragment` and `cosmicAerialCompute` (`Sources/CleanNest/Shaders/CNShaders.metal`) so interactive stardust motes never intrude into the pure-black event horizon core.
+  - Formatted the bundled cinema plate size using macOS decimal megabytes (`33.6 MB`) in `CosmicPlateCatalog` and updated the offline 4K expansion row badge to trilingual `"预留"` / `"Reserved"` / `"預留"`.
+
+### Retained
+
+- **All protected updater & installer safeguards unchanged (`0 diff`)**:
+  - Preserved `Sources/CleanNest/AppUpdate*.swift`, `Sources/CleanNest/UpdateCheckView.swift`, and `scripts/installer/` byte-identical to `v0.21.0`.
+
+### Verification
+
+- Local Build 88 verification executed **1,178 XCTest tests** (`0` failures, `2` conditionally skipped, including `CosmicAerialPlateTests` `24/24`, `DualSkinArchitectureTests` `10/10`, and `HoverParallaxRemovalTests` `4/4`) with **0 newly added `defaults domains`**, `swift build` and `-warn-long-expression-type-checking=50` passed with `0` warnings / `0` errors, `CleanNestSelfTest` passed, dual-path strict localization audits (`Sources/CleanNest` and `Sources/CleanNestCore`) reported **7,137 catalog entries per language** (`source_static_missing=0`, `source_dynamic_requires_review=0`, `en` CJK leaks `0`), static accessibility audit reported **0 findings** across 90 files, `Tools/check-ui.py --strict` passed **216 renders / 1,854 key frames** (`168` title contrast checks, min `16.21`, `24` Cosmic renders with `0.0000%` cool-cyan share, `0` HSV-positive renders, `0` render errors, `0` text risks, `0` static findings, unknown hyphenated route fail-closed `exit(64)`), `Tests/ReleaseFixtures/offline.py` passed, and `CNShaders.metallib` (`100,946` bytes, SHA-256 `421a4fa43aa8318d40272aa9eedee78b60c1dad5b7a854a921b8ea1f2002a0d7`) verified `PlatformMajor: 14, PlatformMinor: 0`.
+- Independent 60-second four-mode isolated benchmarks on Build 88 with the locked `33.6 MB` (`32.05 MiB` / `33,610,957 bytes`, SHA-256 `f3673e32b5af8cf7ec1f7902529903771ed3e4fc95d2d985de060fe4227f8cc6`) plate recorded: `Classic` Overview idle **0.041% CPU / 36.00 MiB steady / 0.00 FPS / zero Metal / zero decoder**; `Cosmic Sovereign` live 1600p 10-bit HEVC **3.209% CPU / 30.35 FPS / 226.81 MiB steady / 1,821 live YUV binds**; `Cosmic Sovereign` resigned frozen post-2s grace **0.036% CPU / 0.00 FPS / 64.33 MiB steady / 0 active decoders**; and `Cosmic Sovereign` try-on exit back to `Classic` **0.044% CPU / 0.00 FPS / 38.89 MiB steady / 0 active decoders**, with `0`-byte write-through to host `com.zone.cleannest` preferences. See `docs/VERIFICATION-0.22.0.md`.
+
 ## [0.21.0] - 2026-12-25
 
 ### Added

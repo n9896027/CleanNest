@@ -533,8 +533,9 @@ struct ActivityView: View {
     }
 
     private var activeFilterDescription: String {
-        let values = [categoryScope.label, outcomeScope.label, timeWindowLabel]
-            .filter { $0 != "全部类型" && $0 != "全部结果" && $0 != "全部时间" }
+        let defaults: Set<String> = ["全部类型", "全部结果", "全部时间"]
+        let labels: [String] = [categoryScope.label, outcomeScope.label, timeWindowLabel]
+        let values: [String] = labels.filter { !defaults.contains($0) }
         return values.isEmpty ? "全部记录" : values.joined(separator: " · ")
     }
 

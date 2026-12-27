@@ -8,6 +8,18 @@ struct CNNestMark: View {
     var castsShadow = true
     var forceObsidianBase = false
     @Environment(\.colorScheme) private var colorScheme
+    #if ICON_GENERATOR
+    private var isCosmic: Bool { false }
+    private static let cosmicCopperGlow = Color(red: 184.0 / 255.0, green: 125.0 / 255.0, blue: 82.0 / 255.0)
+    private static let cosmicAmberGold = Color(red: 223.0 / 255.0, green: 168.0 / 255.0, blue: 127.0 / 255.0)
+    private static let cosmicChampagne = Color(red: 244.0 / 255.0, green: 220.0 / 255.0, blue: 188.0 / 255.0)
+    #else
+    @Environment(\.cnVisualSkin) private var visualSkin
+    private var isCosmic: Bool { visualSkin == .cosmic }
+    private static let cosmicCopperGlow = CNSurfaceTokens.cosmicCopperGlow
+    private static let cosmicAmberGold = CNSurfaceTokens.cosmicAmberGold
+    private static let cosmicChampagne = CNSurfaceTokens.cosmicChampagne
+    #endif
 
     private var useObsidian: Bool {
         forceObsidianBase || colorScheme == .dark
@@ -16,11 +28,14 @@ struct CNNestMark: View {
     var body: some View {
         let corner = size * 0.275
         ZStack {
-            if useObsidian {
+            if useObsidian || isCosmic {
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .fill(
                         RadialGradient(
-                            colors: [
+                            colors: isCosmic ? [
+                                Color(red: 0.165, green: 0.125, blue: 0.094),
+                                Color(red: 0.047, green: 0.039, blue: 0.031)
+                            ] : [
                                 Color(red: 0.118, green: 0.149, blue: 0.220),
                                 Color(red: 0.039, green: 0.047, blue: 0.075)
                             ],
@@ -51,7 +66,16 @@ struct CNNestMark: View {
             Circle()
                 .stroke(
                     AngularGradient(
-                        stops: useObsidian
+                        stops: isCosmic
+                            ? [
+                                // Cosmic Sovereign warm copper → amber → champagne orbital ring (zero cool cyan).
+                                .init(color: Self.cosmicCopperGlow, location: 0.00),
+                                .init(color: Self.cosmicAmberGold, location: 0.30),
+                                .init(color: Self.cosmicChampagne, location: 0.58),
+                                .init(color: Self.cosmicAmberGold, location: 0.82),
+                                .init(color: Self.cosmicCopperGlow, location: 1.00)
+                            ]
+                            : useObsidian
                             ? [
                                 .init(color: Color(red: 1.00, green: 0.48, blue: 0.35), location: 0.00),
                                 .init(color: Color(red: 0.98, green: 0.75, blue: 0.18), location: 0.22),
@@ -73,7 +97,9 @@ struct CNNestMark: View {
                 )
                 .frame(width: size * 0.52, height: size * 0.52)
                 .shadow(
-                    color: useObsidian
+                    color: isCosmic
+                        ? Self.cosmicAmberGold.opacity(0.40)
+                        : useObsidian
                         ? Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.45)
                         : Color(red: 0.61, green: 0.72, blue: 0.93).opacity(0.28),
                     radius: size * 0.09
@@ -85,7 +111,9 @@ struct CNNestMark: View {
                     RadialGradient(
                         colors: [
                             Color.white,
-                            useObsidian
+                            isCosmic
+                                ? Self.cosmicChampagne
+                                : useObsidian
                                 ? Color(red: 0.88, green: 0.93, blue: 0.99)
                                 : Color(red: 0.9, green: 0.98, blue: 0.94)
                         ],
@@ -108,7 +136,9 @@ struct CNNestMark: View {
         }
         .shadow(
             color: castsShadow
-                ? (useObsidian
+                ? (isCosmic
+                    ? Self.cosmicCopperGlow.opacity(0.26)
+                    : useObsidian
                     ? Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.24)
                     : Color(red: 0.32, green: 0.28, blue: 0.25).opacity(0.14))
                 : .clear,

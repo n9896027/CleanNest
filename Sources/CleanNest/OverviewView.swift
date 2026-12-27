@@ -69,13 +69,47 @@ struct OverviewView: View {
     }
 
     private var hasTopNoticeBanner: Bool {
-        store.isShowingAuroraTryOnBanner
+        store.isShowingCosmicTryOnBanner
             || (store.showingUpgradeClassicDefaultNotice && !store.proLicenseOverview.isProUnlocked)
     }
 
     var body: some View {
+        if visualSkin == .cosmic {
+            cosmicSovereignOverviewStage
+                .onReceive(store.nativeMonitorSamplePublisher) { sample in
+                    let next = RealtimeHardwareDigest(sample: sample)
+                    if next != realtimeHardware {
+                        realtimeHardware = next
+                    }
+                }
+        } else {
+            standardOverviewScrollStage
+        }
+    }
+
+    private var cosmicSovereignOverviewStage: some View {
+        let cpuText = realtimeHardware.roundedCPUPercent.map { "\($0)%" } ?? "—"
+        let memText = realtimeHardware.roundedUsedPercent.map { "\($0)%" } ?? "—"
+        let ssdText = store.diskFreeBytes > 0 ? CleanNestFormatting.bytes(store.diskFreeBytes) : "—"
+        // Same cleanupPotentialBytes readout as Classic / Aurora so cross-tier comparisons stay consistent.
+        let reclaimable = CleanNestFormatting.bytes(store.overviewReclaimableBytes)
+        return CosmicSovereignConsoleView(
+            cpuText: cpuText,
+            memText: memText,
+            ssdText: ssdText,
+            reclaimableText: reclaimable,
+            onOpenCleanup: {
+                store.selection = .cleanup
+            },
+            onTriggerScan: {
+                Task { await store.scanCleanup() }
+            }
+        )
+    }
+
+    private var standardOverviewScrollStage: some View {
         let compactForBanner = hasTopNoticeBanner
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .center, spacing: compactForBanner ? 6 : 12) {
                 stageTopHeader
 
@@ -127,10 +161,12 @@ struct OverviewView: View {
                     .tracking(-0.35)
                     .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
 
-                let hardwareLabel = store.demoMode ? "APPLE SILICON · UNIFIED MEMORY" : HostHardwareIdentity.summary
+                let hardwareLabel = store.demoMode ? CNL10n.string("Apple 芯片 · 统一内存") : HostHardwareIdentity.summary
                 if !hardwareLabel.isEmpty {
                     Text(verbatim: hardwareLabel)
-                        .cnMicroLabel(colorScheme)
+                        .font(CNSurfaceTokens.microLabelFont)
+                        .tracking(1.0)
+                        .foregroundStyle(CNSurfaceTokens.microLabelColor(for: colorScheme))
                         .lineLimit(1)
                 }
             }
@@ -149,9 +185,8 @@ struct OverviewView: View {
                 Circle()
                     .fill(CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
                     .frame(width: 6, height: 6)
-                Text("CLASSIC · 2D")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .tracking(0.8)
+                Text(CNL10n.string("经典清晰 · 免费版"))
+                    .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
             }
             .padding(.horizontal, 11)
@@ -172,9 +207,14 @@ struct OverviewView: View {
                         )
                     )
                     .frame(width: 6, height: 6)
-                Text(CNMetalShaderCatalog.isAvailable ? "METAL AURORA" : "OPTICAL CA")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .tracking(0.8)
+                Text(
+                    CNL10n.string(
+                        visualSkin == .cosmic
+                            ? "星海鲲鹏 · Pro"
+                            : (CNMetalShaderCatalog.isAvailable ? "极光玻璃 · 免费版" : "极光玻璃 · 省电模式")
+                    )
+                )
+                    .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
             }
             .padding(.horizontal, 11)
@@ -197,6 +237,7 @@ struct OverviewView: View {
                 ringFraction: computedRingFraction,
                 isCritical: realtimeHardware.pressureLevel == .critical,
                 isScanning: store.cleanupScanIsActive || store.phase.isBusy,
+                thermalLoad: computedAuroraThermalLoad,
                 syntheticTime: syntheticTime
             )
 
@@ -251,12 +292,28 @@ struct OverviewView: View {
         }
     }
 
+    private var computedAuroraThermalLoad: Double {
+        var load = 0.0
+        if realtimeHardware.pressureLevel == .critical {
+            load = max(load, 0.92)
+        } else if realtimeHardware.pressureLevel == .warning {
+            load = max(load, 0.56)
+        }
+        if let temp = realtimeHardware.roundedTempCelsius {
+            load = max(load, min(1.0, max(0.0, (temp - 58.0) / 34.0)))
+        }
+        if let mem = realtimeHardware.roundedUsedPercent {
+            load = max(load, min(1.0, max(0.0, Double(mem - 62) / 30.0)))
+        }
+        return load
+    }
+
     // MARK: - Single L1 Telemetry Glass Card (LiveAreaChart + 2 Micro Readouts)
 
     private func telemetryGlassCard(compactForBanner: Bool) -> some View {
         HStack(alignment: .center, spacing: 28) {
             LiveAreaChart(
-                title: "PRESSURE · LAST 60 MIN",
+                title: CNL10n.string("内存压力 · 近 60 分钟"),
                 currentReadout: chartCurrentReadout,
                 points: waveformPoints,
                 syntheticTime: syntheticTime
@@ -274,14 +331,14 @@ struct OverviewView: View {
             // Strictly 2 secondary micro-readouts (Memory Pressure + Thermal Power) separated by whitespace only.
             VStack(alignment: .leading, spacing: compactForBanner ? 8 : 10) {
                 secondaryReadoutBlock(
-                    label: "MEMORY PRESSURE",
+                    label: CNL10n.string("内存压力"),
                     value: memoryPressureCompactValue,
                     detail: memoryUsageDetail,
                     isAlert: realtimeHardware.pressureLevel == .critical
                 )
 
                 secondaryReadoutBlock(
-                    label: "THERMAL POWER",
+                    label: CNL10n.string("处理器温度"),
                     value: thermalCompactValue,
                     detail: thermalDetail,
                     isAlert: (realtimeHardware.roundedTempCelsius ?? 0) >= 85
@@ -627,7 +684,7 @@ struct OverviewView: View {
             return HeroMetric(
                 number: num,
                 unit: unit,
-                microLabel: "RECLAIMABLE",
+                microLabel: CNL10n.string("可回收"),
                 subtitle: CNL10n.format("%d 项候选 · 只读扫描安全确认", store.cleanupCandidates.count),
                 actionTitle: "查看清理清单",
                 action: .openCleanup
@@ -639,7 +696,7 @@ struct OverviewView: View {
             return HeroMetric(
                 number: num,
                 unit: unit,
-                microLabel: "AVAILABLE SPACE",
+                microLabel: CNL10n.string("可用空间"),
                 subtitle: CNL10n.format("启动盘已用 %@ · 点击扫描可回收空间", pct),
                 actionTitle: "扫描可清理内容",
                 action: .scanCleanup
@@ -648,7 +705,7 @@ struct OverviewView: View {
         return HeroMetric(
             number: "—",
             unit: "",
-            microLabel: "STORAGE READY",
+            microLabel: CNL10n.string("存储就绪"),
             subtitle: CNL10n.string("只读扫描不改磁盘"),
             actionTitle: "扫描可清理内容",
             action: .scanCleanup

@@ -1,6 +1,39 @@
 import AppKit
 import SwiftUI
 import CleanNestCore
+import os
+
+/// Process-wide active visual skin used by legacy static `CNTheme` / `CNSurfaceTokens` cool accents.
+///
+/// `.cosmic` is a warm-obsidian skin, so every legacy cool token (`cyan`, `mint`, `accent`, `success`,
+/// aurora ice / emerald / indigo …) resolves to the warm copper-amber family while it is active.
+/// `.aurora` and `.classic` keep their original values byte-for-byte. Views that can read
+/// `@Environment(\\.cnVisualSkin)` should prefer the explicit `CNTheme.accent(for:)` APIs.
+enum CNThemeSkinContext {
+    private static let storage = OSAllocatedUnfairLock<CNVisualSkin>(initialState: .aurora)
+
+    static var active: CNVisualSkin { storage.withLock { $0 } }
+    static var isCosmic: Bool { active == .cosmic }
+
+    static func activate(_ skin: CNVisualSkin) {
+        storage.withLock { $0 = skin }
+    }
+}
+
+extension Color {
+    /// Under the `.cosmic` warm-obsidian skin, swaps a cool cyan / ice / indigo tint for its warm copper-amber
+    /// counterpart (same luminance band). `.aurora` / `.classic` keep the original color untouched.
+    func cosmicWarm(_ warm: Color) -> Color {
+        CNThemeSkinContext.isCosmic ? warm : self
+    }
+}
+
+extension NSColor {
+    /// AppKit counterpart of `Color.cosmicWarm(_:)`.
+    func cosmicWarm(_ warm: NSColor) -> NSColor {
+        CNThemeSkinContext.isCosmic ? warm : self
+    }
+}
 
 enum CNTheme {
     private static func dynamicColor(
@@ -18,14 +51,16 @@ enum CNTheme {
 
     // MARK: - Primary Semantic Brand & Optical / Nacre Accents
 
-    static let accent = dynamicColor(
+    private static let legacyAccent = dynamicColor(
         light: (0.165, 0.545, 0.667, 1.0), // #2A8BAA Deep Celadon Blue
         dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Aurora Ice Blue
     )
-    static let accentStrong = dynamicColor(
+    private static let legacyAccentStrong = dynamicColor(
         light: (0.129, 0.365, 0.514, 1.0), // #215D83 Celadon Cobalt
         dark: (0.506, 0.549, 0.973, 1.0)   // #818CF8 Aurora Nebula Indigo
     )
+    static var accent: Color { CNThemeSkinContext.isCosmic ? cosmicAccent : legacyAccent }
+    static var accentStrong: Color { CNThemeSkinContext.isCosmic ? cosmicAccentStrong : legacyAccentStrong }
     static let forestInk = dynamicColor(
         light: (0.094, 0.102, 0.125, 1.0), // #181A20 Deep Kiln Ink
         dark: (0.957, 0.965, 0.984, 1.0)   // #F4F6FB Pearl White Ink
@@ -35,15 +70,48 @@ enum CNTheme {
         dark: (0.035, 0.043, 0.067, 1.0)   // #090B11 Obsidian Ink
     )
 
+    // MARK: - Cosmic Sovereign Warm Copper-Amber Semantic Accents
+    // Dark: #DFA87F warm copper amber / #F4DCBC champagne gold (matching `CNSurfaceTokens.cosmicAmberGold`).
+    // Light: deepened copper so text keeps WCAG contrast on porcelain surfaces (menu bar / desktop panel).
+    static let cosmicAccent = dynamicColor(
+        light: (0.627, 0.400, 0.227, 1.0), // #A0663A Kiln Copper
+        dark: (0.875, 0.659, 0.498, 1.0)   // #DFA87F Warm Copper Amber
+    )
+    static let cosmicAccentSecondary = dynamicColor(
+        light: (0.584, 0.420, 0.239, 1.0), // #956B3D Burnished Champagne
+        dark: (0.957, 0.863, 0.737, 1.0)   // #F4DCBC Champagne Gold
+    )
+    static let cosmicAccentStrong = dynamicColor(
+        light: (0.533, 0.329, 0.184, 1.0), // #88542F Deep Copper
+        dark: (0.722, 0.490, 0.322, 1.0)   // #B87D52 Copper Glow
+    )
+
+    /// Skin-aware primary accent. `.cosmic` → #DFA87F warm copper amber; `.aurora` / `.classic` → original glacial cyan.
+    static func accent(for skin: CNVisualSkin) -> Color {
+        skin == .cosmic ? cosmicAccent : legacyCyan
+    }
+
+    /// Skin-aware secondary accent. `.cosmic` → #F4DCBC champagne gold; `.aurora` / `.classic` → original ice cyan.
+    static func accentSecondary(for skin: CNVisualSkin) -> Color {
+        skin == .cosmic ? cosmicAccentSecondary : legacyMint
+    }
+
+    /// Skin-aware success state. `.cosmic` → champagne gold; `.aurora` / `.classic` → original glacial cyan.
+    static func success(for skin: CNVisualSkin) -> Color {
+        skin == .cosmic ? cosmicAccentSecondary : legacySuccess
+    }
+
     // Categorical Optical / Nacre Palette
-    static let cyan = dynamicColor(
+    private static let legacyCyan = dynamicColor(
         light: (0.196, 0.545, 0.682, 1.0), // #328BAE Celadon Cyan
         dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Glacial Cyan
     )
-    static let mint = dynamicColor(
+    private static let legacyMint = dynamicColor(
         light: (0.235, 0.588, 0.647, 1.0), // #3C96A5 Qingbai Glaze
         dark: (0.490, 0.827, 0.988, 1.0)   // #7DD3FC Ice Cyan
     )
+    static var cyan: Color { CNThemeSkinContext.isCosmic ? cosmicAccent : legacyCyan }
+    static var mint: Color { CNThemeSkinContext.isCosmic ? cosmicAccentSecondary : legacyMint }
 
     // Thin-Film Interference (Dark) & Akoya Mother-of-Pearl Nacre (Light) Tokens
     static let haloCoral = dynamicColor(
@@ -54,16 +122,18 @@ enum CNTheme {
         light: (0.965, 0.808, 0.651, 1.0), // #F6CEA6 Warm Champagne Gold
         dark: (0.984, 0.749, 0.141, 1.0)   // #FBBF24 Prism Amber
     )
-    static let haloCyan = dynamicColor(
+    private static let legacyHaloCyan = dynamicColor(
         light: (0.522, 0.812, 0.902, 1.0), // #85CFE6 Celadon Ice Nacre
         dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Thin-Film Ice Cyan
     )
+    static var haloCyan: Color { CNThemeSkinContext.isCosmic ? cosmicAccentSecondary : legacyHaloCyan }
 
     // Semantic States
-    static let success = dynamicColor(
+    private static let legacySuccess = dynamicColor(
         light: (0.165, 0.490, 0.620, 1.0), // #2A7D9E Calm Celadon
         dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Glacial Cyan
     )
+    static var success: Color { CNThemeSkinContext.isCosmic ? cosmicAccentSecondary : legacySuccess }
     static let warning = dynamicColor(
         light: (0.612, 0.341, 0.043, 1.0), // #9C570B High-Contrast Kiln Amber
         dark: (0.984, 0.749, 0.141, 1.0)   // #FBBF24 Luminous Amber
@@ -109,10 +179,15 @@ enum CNTheme {
         light: (0.220, 0.200, 0.180, 0.040), // Whisper Warm Porcelain Inner Tint (No heavy mud box)
         dark: (1.000, 1.000, 1.000, 0.036)   // Whisper Obsidian Inner Tint
     )
-    static let rowHover = dynamicColor(
+    private static let legacyRowHover = dynamicColor(
         light: (0.165, 0.545, 0.667, 0.065), // Subtle Celadon Hover
         dark: (0.220, 0.741, 0.973, 0.065)
     )
+    private static let cosmicRowHover = dynamicColor(
+        light: (0.627, 0.400, 0.227, 0.065),
+        dark: (0.875, 0.659, 0.498, 0.065)
+    )
+    static var rowHover: Color { CNThemeSkinContext.isCosmic ? cosmicRowHover : legacyRowHover }
     static let divider = dynamicColor(
         light: (0.000, 0.000, 0.000, 0.06), // Crisp 1px Warm Divider
         dark: (1.000, 1.000, 1.000, 0.06)   // Crisp 1px Obsidian Divider
@@ -134,11 +209,16 @@ enum CNTheme {
         light: (1.000, 1.000, 1.000, 1.00), // Thick White Porcelain Glaze Lip
         dark: (0.920, 0.960, 1.000, 0.18)   // Specular Obsidian Micro-Bevel
     )
-    static let glassRimBottom = dynamicColor(
+    private static let legacyGlassRimBottom = dynamicColor(
         light: (0.720, 0.690, 0.650, 0.22), // Bisque Base Thickness
         dark: (0.220, 0.741, 0.973, 0.14)   // Glacial Cyan Edge Hint
     )
-    static let specularHighlight = glassRimTop
+    private static let cosmicGlassRimBottom = dynamicColor(
+        light: (0.720, 0.690, 0.650, 0.22),
+        dark: (0.875, 0.659, 0.498, 0.14)   // Warm Copper Edge Hint
+    )
+    static var glassRimBottom: Color { CNThemeSkinContext.isCosmic ? cosmicGlassRimBottom : legacyGlassRimBottom }
+    static var specularHighlight: Color { glassRimTop }
     static let secondaryText = Color(nsColor: .secondaryLabelColor)
 
     static let pagePadding: CGFloat = 30
@@ -154,6 +234,22 @@ enum CNTheme {
     // MARK: - Canonical Optical / Nacre Gradient Builders
 
     static func thinFilmRimGradient(isDark: Bool, angleOffset: Double = 0) -> AngularGradient {
+        if CNThemeSkinContext.isCosmic {
+            // Cosmic Sovereign warm copper → champagne → amber rim (zero cool cyan / indigo stops).
+            return AngularGradient(
+                stops: [
+                    .init(color: CNSurfaceTokens.cosmicCopperGlow, location: 0.00),
+                    .init(color: CNSurfaceTokens.cosmicAmberGold, location: 0.18),
+                    .init(color: Color.white.opacity(isDark ? 0.12 : 0.60), location: 0.34),
+                    .init(color: CNSurfaceTokens.cosmicChampagne, location: 0.52),
+                    .init(color: CNSurfaceTokens.cosmicAmberGold.opacity(0.80), location: 0.72),
+                    .init(color: Color.white.opacity(isDark ? 0.12 : 0.60), location: 0.88),
+                    .init(color: CNSurfaceTokens.cosmicCopperGlow, location: 1.00)
+                ],
+                center: .center,
+                angle: .degrees(150 + angleOffset)
+            )
+        }
         if isDark {
             return AngularGradient(
                 stops: [

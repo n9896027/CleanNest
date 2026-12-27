@@ -116,29 +116,55 @@ struct LiveAreaChart: View {
                     .symbol {
                         ZStack {
                             if !isClassic {
+                                // Luminous Aurora Comet Tail trailing behind the latest live metric point
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [
+                                                Color.clear,
+                                                CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.45),
+                                                CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.85),
+                                                Color.white.opacity(colorScheme == .dark ? 0.92 : 0.72)
+                                            ],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    .frame(width: 28, height: 3.4)
+                                    .blur(radius: 1.0)
+                                    .offset(x: -14)
+
                                 if let synthetic = resolvedSyntheticTime {
                                     let phase = gate.isLive ? (0.5 + 0.5 * Foundation.sin(Double(synthetic) * 2.4)) : 0.5
+                                    let haloSize = colorScheme == .dark ? (14 + phase * 8) : (10 + phase * 3.5)
+                                    let haloBlur: CGFloat = colorScheme == .dark ? 3.5 : 1.6
                                     Circle()
-                                        .fill(accent.opacity((0.25 + phase * 0.45) * 0.45))
-                                        .frame(width: 12 + phase * 6, height: 12 + phase * 6)
-                                        .blur(radius: 3)
+                                        .fill(CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity((colorScheme == .dark ? 0.50 : 0.28) * (0.4 + phase * 0.6)))
+                                        .frame(width: haloSize, height: haloSize)
+                                        .blur(radius: haloBlur)
                                 } else {
                                     CoreAnimationPulseRing(
-                                        color: accent,
+                                        color: CNSurfaceTokens.auroraEmerald(for: colorScheme),
                                         isActive: isPulsing
                                     )
-                                    .frame(width: 20, height: 20)
+                                    .frame(width: 22, height: 22)
                                 }
                             }
                             Circle()
-                                .fill(isClassic ? accent : (colorScheme == .dark ? Color.white : accent))
-                                .frame(width: 6, height: 6)
-                                .shadow(color: isClassic ? .clear : accent.opacity(0.75), radius: 6)
+                                .fill(isClassic ? accent : (colorScheme == .dark ? Color.white : CNSurfaceTokens.auroraIce(for: .light)))
+                                .frame(width: isClassic ? 6 : 6.5, height: isClassic ? 6 : 6.5)
+                                .shadow(
+                                    color: isClassic ? .clear : CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.85 : 0.42),
+                                    radius: colorScheme == .dark ? 6 : 3
+                                )
                         }
                     }
                 }
             }
             .chartXAxis(.hidden)
+            // Keep the live endpoint glow clear of the trailing axis labels (e.g. "58%" dot vs "50%" tick).
+            // 21pt trailing padding keeps the live endpoint dot (e.g. "61%") clear of the plot edge.
+            .chartXScale(range: .plotDimension(startPadding: 0, endPadding: 21))
             .chartYScale(domain: yDomain)
             .chartYAxis {
                 AxisMarks(position: .trailing, values: .automatic(desiredCount: 2)) { value in
@@ -148,7 +174,7 @@ struct LiveAreaChart: View {
                                 ? Color.white.opacity(0.06)
                                 : Color.black.opacity(0.06)
                         )
-                    AxisValueLabel {
+                    AxisValueLabel(horizontalSpacing: 8) {
                         if let num = value.as(Double.self) {
                             Text("\(Int(num.rounded()))%")
                                 .font(.system(size: 9.5, weight: .medium, design: .monospaced))
@@ -224,6 +250,7 @@ private final class PulseRingNSView: NSView {
             scale.autoreverses = true
             scale.repeatCount = .greatestFiniteMagnitude
             scale.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            scale.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24)
             scale.isRemovedOnCompletion = false
             haloLayer.add(scale, forKey: "cn.pulse.scale")
 
@@ -234,6 +261,7 @@ private final class PulseRingNSView: NSView {
             opacity.autoreverses = true
             opacity.repeatCount = .greatestFiniteMagnitude
             opacity.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            opacity.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24)
             opacity.isRemovedOnCompletion = false
             haloLayer.add(opacity, forKey: "cn.pulse.opacity")
             installed = true

@@ -144,7 +144,7 @@ final class DesktopWidgetPanel: NSPanel {
             let dy = currentScreen.y - startScreen.y
 
             if !isDraggingCard {
-                guard hypot(dx, dy) >= dragThreshold else {
+                guard CGFloat(Foundation.hypot(Double(dx), Double(dy))) >= dragThreshold else {
                     super.sendEvent(event)
                     return
                 }
@@ -434,7 +434,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
         Publishers.CombineLatest4(
             store.$preferredVisualSkin,
-            store.$isAuroraPreviewActive,
+            store.$isCosmicPreviewActive,
             store.$proLicenseOverview,
             store.$forcedVisualSkinOverride
         )
@@ -645,7 +645,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             }
             panel.allowsCardDrag = !locked
             panel.isMovableByWindowBackground = false
-            panel.appearance = appearancePreference.nsAppearance
+            panel.appearance = CNSurfaceTokens.resolvedNSAppearance(for: appearancePreference, skin: store.effectiveVisualSkin)
             if !panel.isVisible {
                 panel.orderFrontRegardless()
             }
@@ -690,7 +690,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         panel.onDragStateChanged = { [weak self] isDragging in
             self?.setDragging(isDragging, for: kind)
         }
-        panel.appearance = store.appearancePreference.nsAppearance
+        panel.appearance = CNSurfaceTokens.resolvedNSAppearance(for: store.appearancePreference, skin: store.effectiveVisualSkin)
 
         let viewModel = DesktopWidgetHUDViewModel(
             kind: kind, snapshot: store.currentWidgetPreviewSnapshot(), diskTotalBytes: store.diskTotalBytes,
@@ -740,6 +740,13 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     private func updateViewModels(from store: AppStore) {
         guard !hudViewModels.isEmpty else { return }
         let snapshot = store.currentWidgetPreviewSnapshot()
+        let panelAppearance = CNSurfaceTokens.resolvedNSAppearance(
+            for: store.appearancePreference,
+            skin: store.effectiveVisualSkin
+        )
+        for panel in panels.values {
+            panel.appearance = panelAppearance
+        }
         for model in hudViewModels.values {
             model.update(snapshot: snapshot, diskTotalBytes: store.diskTotalBytes,
                          isLocked: store.desktopWidgetLockPosition, appearancePreference: store.appearancePreference,
@@ -982,6 +989,26 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 // MARK: - Dual-Material Desktop HUD Card View (Obsidian Halo & Dehua Nacre Porcelain)
 
 struct DesktopWidgetHUDCardSurface: View {
+    /// Demo / snapshot presentations show a relative "updated just now" footer instead of a wall-clock
+    /// time, so a static demo capture never disagrees with the system menu-bar clock.
+    static func usesRelativeUpdateFooter(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        environment["CLEANNEST_DEMO"] == "1" || !(environment["CLEANNEST_SNAPSHOT"] ?? "").isEmpty
+    }
+
+    static func updateFooterText(generatedAt: Date, relative: Bool) -> String {
+        relative ? CNL10n.string("刚刚更新") : CNL10n.format("更新于 %@", clockText(generatedAt))
+    }
+
+    /// Zero-padded 24-hour clock (`00:55`, never `0:55`) shared by the footer and incident timestamps.
+    static func clockText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm"
+        return formatter.string(from: date)
+    }
+
     @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
@@ -998,24 +1025,28 @@ struct DesktopWidgetHUDCardSurface: View {
     let onOpenSpaceAdvisor: () -> Void
     var onHideCard: (() -> Void)? = nil
 
+    private var effectiveColorScheme: ColorScheme {
+        CNSurfaceTokens.resolvedEffectiveColorScheme(colorScheme, skin: visualSkin)
+    }
+
     private var isDark: Bool {
-        colorScheme == .dark
+        effectiveColorScheme == .dark
     }
 
     private var primaryTextColor: Color {
-        CNSurfaceTokens.primaryInk(for: colorScheme)
+        CNSurfaceTokens.primaryInk(for: effectiveColorScheme)
     }
 
     private var secondaryTextColor: Color {
-        CNSurfaceTokens.secondaryInk(for: colorScheme)
+        CNSurfaceTokens.secondaryInk(for: effectiveColorScheme)
     }
 
     private var tertiaryTextColor: Color {
-        CNSurfaceTokens.microLabelColor(for: colorScheme)
+        CNSurfaceTokens.microLabelColor(for: effectiveColorScheme)
     }
 
     private var readableSuccessTint: Color {
-        CNSurfaceTokens.auroraEmerald(for: colorScheme)
+        CNSurfaceTokens.auroraEmerald(for: effectiveColorScheme)
     }
 
     private var readableWarningTint: Color {
@@ -1025,10 +1056,13 @@ struct DesktopWidgetHUDCardSurface: View {
     }
 
     private var kindAuroraAccent: Color {
+        if visualSkin == .cosmic {
+            return CNSurfaceTokens.cosmicAmberGold
+        }
         switch kind {
-        case .memoryAndModels: return CNSurfaceTokens.auroraIce(for: colorScheme)
-        case .spaceAndWorkspace: return CNSurfaceTokens.auroraEmerald(for: colorScheme)
-        case .runtimeGuard: return CNSurfaceTokens.auroraIndigo(for: colorScheme)
+        case .memoryAndModels: return CNSurfaceTokens.auroraIce(for: effectiveColorScheme)
+        case .spaceAndWorkspace: return CNSurfaceTokens.auroraEmerald(for: effectiveColorScheme)
+        case .runtimeGuard: return CNSurfaceTokens.auroraIndigo(for: effectiveColorScheme)
         }
     }
 
@@ -1079,6 +1113,9 @@ struct DesktopWidgetHUDCardSurface: View {
                     ? Color(red: 0.082, green: 0.094, blue: 0.130).opacity(0.96)
                     : Color.white.opacity(0.97)
             }
+            if visualSkin == .cosmic {
+                return CNSurfaceTokens.cosmicObsidianGlass.opacity(0.78)
+            }
             return isDark
                 ? Color(red: 0.0235, green: 0.0275, blue: 0.0431).opacity(0.72)
                 : Color(red: 0.9725, green: 0.9647, blue: 0.9451).opacity(0.88)
@@ -1103,17 +1140,49 @@ struct DesktopWidgetHUDCardSurface: View {
                     ? Color(red: 0.082, green: 0.094, blue: 0.130).opacity(0.965)
                     : Color.white.opacity(0.97)
             )
+        } else if visualSkin == .cosmic {
+            ZStack {
+                shape.fill(
+                    LinearGradient(
+                        colors: reduceTransparency
+                            ? [Color(red: 0.055, green: 0.043, blue: 0.032), CNSurfaceTokens.cosmicObsidianGlass]
+                            : [
+                                Color(red: 0.068, green: 0.052, blue: 0.038).opacity(0.88),
+                                CNSurfaceTokens.cosmicObsidianGlass.opacity(0.92)
+                            ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                if !reduceTransparency {
+                    shape.fill(
+                        RadialGradient(
+                            colors: [CNSurfaceTokens.cosmicAmberGold.opacity(isHovering ? 0.14 : 0.08), .clear],
+                            center: UnitPoint(x: 0.12, y: 0.08),
+                            startRadius: 4,
+                            endRadius: 175
+                        )
+                    )
+                    shape.fill(
+                        LinearGradient(
+                            colors: [CNSurfaceTokens.cosmicChampagne.opacity(0.065), Color.clear],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    )
+                }
+            }
         } else {
             ZStack {
                 if isDark {
-                    // Pure Obsidian Night Aurora L1/L2 glass surface (#06070B / #08090D base)
+                    // Pure Obsidian Night Aurora Hypernova L2 glass surface (#05060A base, strictly 0.00 FPS static)
                     shape.fill(
                         LinearGradient(
                             colors: reduceTransparency
-                                ? [Color(red: 0.036, green: 0.041, blue: 0.060), Color(red: 0.0235, green: 0.0275, blue: 0.0431)]
+                                ? [Color(red: 0.032, green: 0.038, blue: 0.058), Color(red: 0.0196, green: 0.0235, blue: 0.0392)]
                                 : [
-                                    Color(red: 0.047, green: 0.054, blue: 0.080).opacity(0.93),
-                                    Color(red: 0.026, green: 0.031, blue: 0.049).opacity(0.96)
+                                    Color(red: 0.036, green: 0.044, blue: 0.070).opacity(0.95),
+                                    Color(red: 0.0196, green: 0.0235, blue: 0.0392).opacity(0.97)
                                 ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -1122,38 +1191,46 @@ struct DesktopWidgetHUDCardSurface: View {
                     if !reduceTransparency {
                         shape.fill(
                             RadialGradient(
-                                colors: [kindAuroraAccent.opacity(isHovering ? 0.16 : 0.085), .clear],
-                                center: .topLeading,
+                                colors: [CNSurfaceTokens.auroraEmerald(for: .dark).opacity(isHovering ? 0.22 : 0.14), .clear],
+                                center: UnitPoint(x: 0.08, y: 0.06),
                                 startRadius: 4,
-                                endRadius: 195
+                                endRadius: 190
                             )
                         )
                         shape.fill(
                             RadialGradient(
-                                colors: [CNSurfaceTokens.auroraIndigo(for: .dark).opacity(isHovering ? 0.11 : 0.05), .clear],
-                                center: .bottomTrailing,
+                                colors: [CNSurfaceTokens.auroraIce(for: .dark).opacity(isHovering ? 0.18 : 0.11), .clear],
+                                center: UnitPoint(x: 0.88, y: 0.12),
+                                startRadius: 4,
+                                endRadius: 175
+                            )
+                        )
+                        shape.fill(
+                            RadialGradient(
+                                colors: [CNSurfaceTokens.auroraIndigo(for: .dark).opacity(isHovering ? 0.15 : 0.09), .clear],
+                                center: UnitPoint(x: 0.92, y: 0.92),
                                 startRadius: 4,
                                 endRadius: 175
                             )
                         )
                         shape.fill(
                             LinearGradient(
-                                colors: [Color.white.opacity(0.06), Color.white.opacity(0.01), Color.clear],
+                                colors: [Color.white.opacity(0.085), Color.white.opacity(0.015), Color.clear],
                                 startPoint: .top,
                                 endPoint: .center
                             )
                         )
                     }
                 } else {
-                    // Warm Porcelain (#F8F6F1) Mother-of-Pearl Glaze
+                    // Warm Porcelain (#F6F4EE) Mother-of-Pearl Prism Glaze (strictly 0.00 FPS static)
                     shape.fill(
                         LinearGradient(
                             colors: reduceTransparency
-                                ? [Color.white, Color(red: 0.9725, green: 0.9647, blue: 0.9451)]
+                                ? [Color.white, Color(red: 0.9647, green: 0.9569, blue: 0.9333)]
                                 : [
-                                    Color(red: 0.996, green: 0.992, blue: 0.984).opacity(0.96),
-                                    Color(red: 0.986, green: 0.982, blue: 0.972).opacity(0.95),
-                                    Color(red: 0.9725, green: 0.9647, blue: 0.9451).opacity(0.96)
+                                    Color(red: 0.996, green: 0.992, blue: 0.984).opacity(0.97),
+                                    Color(red: 0.978, green: 0.972, blue: 0.958).opacity(0.96),
+                                    Color(red: 0.9647, green: 0.9569, blue: 0.9333).opacity(0.97)
                                 ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -1162,23 +1239,31 @@ struct DesktopWidgetHUDCardSurface: View {
                     if !reduceTransparency {
                         shape.fill(
                             RadialGradient(
-                                colors: [CNSurfaceTokens.auroraEmerald(for: .light).opacity(isHovering ? 0.11 : 0.065), .clear],
-                                center: UnitPoint(x: 0.10, y: 0.10),
+                                colors: [CNSurfaceTokens.auroraEmerald(for: .light).opacity(isHovering ? 0.14 : 0.09), .clear],
+                                center: UnitPoint(x: 0.10, y: 0.08),
                                 startRadius: 4,
-                                endRadius: 180
+                                endRadius: 185
                             )
                         )
                         shape.fill(
                             RadialGradient(
-                                colors: [CNSurfaceTokens.auroraIce(for: .light).opacity(isHovering ? 0.12 : 0.075), .clear],
+                                colors: [CNSurfaceTokens.auroraIce(for: .light).opacity(isHovering ? 0.15 : 0.10), .clear],
                                 center: UnitPoint(x: 0.90, y: 0.88),
                                 startRadius: 4,
                                 endRadius: 185
                             )
                         )
                         shape.fill(
+                            RadialGradient(
+                                colors: [CNSurfaceTokens.auroraAmber(for: .light).opacity(isHovering ? 0.09 : 0.055), .clear],
+                                center: UnitPoint(x: 0.86, y: 0.12),
+                                startRadius: 4,
+                                endRadius: 145
+                            )
+                        )
+                        shape.fill(
                             LinearGradient(
-                                colors: [Color.white.opacity(0.50), Color.clear],
+                                colors: [Color.white.opacity(0.55), Color.clear],
                                 startPoint: .top,
                                 endPoint: .center
                             )
@@ -1194,26 +1279,44 @@ struct DesktopWidgetHUDCardSurface: View {
         if visualSkin == .classic {
             shape.strokeBorder(
                 isHovering
-                    ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme).opacity(0.75)
-                    : CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: colorScheme),
+                    ? CNSurfaceTokens.classicPrimaryAccent(for: effectiveColorScheme).opacity(0.75)
+                    : CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: effectiveColorScheme),
                 lineWidth: 1.0
             )
-        } else if isHovering && !reduceTransparency {
+        } else if visualSkin == .cosmic {
             shape.strokeBorder(
-                LinearGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.80),
-                        CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.88),
-                        CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.75)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 1.2
+                isHovering
+                    ? CNSurfaceTokens.cosmicAmberGold.opacity(0.55)
+                    : CNSurfaceTokens.cosmicCopperHairline,
+                lineWidth: 0.65
             )
+        } else if !reduceTransparency {
+            // Permanent luminous quad-spectral squircle rim + starship L-reticles strictly inside card bounds (zero rectangular bleed)
+            ZStack {
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraEmerald(for: effectiveColorScheme).opacity(isHovering ? 0.92 : (isDark ? 0.62 : 0.50)),
+                            CNSurfaceTokens.auroraIce(for: effectiveColorScheme).opacity(isHovering ? 0.96 : (isDark ? 0.68 : 0.56)),
+                            CNSurfaceTokens.auroraIndigo(for: effectiveColorScheme).opacity(isHovering ? 0.84 : (isDark ? 0.48 : 0.36)),
+                            CNSurfaceTokens.auroraAmber(for: effectiveColorScheme).opacity(isHovering ? 0.66 : (isDark ? 0.34 : 0.28))
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: isHovering ? 1.45 : 1.15
+                )
+                CNStarshipCornerReticles(
+                    colorScheme: effectiveColorScheme,
+                    armLength: 7.5,
+                    inset: 8,
+                    lineWidth: 1.05
+                )
+            }
+            .clipShape(shape)
         } else {
             shape.strokeBorder(
-                CNSurfaceTokens.glassStroke(level: .l2Floating, scheme: colorScheme),
+                CNSurfaceTokens.glassStroke(level: .l2Floating, scheme: effectiveColorScheme),
                 lineWidth: 1.0
             )
         }
@@ -1302,7 +1405,8 @@ struct DesktopWidgetHUDCardSurface: View {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
 
-                Text(CNL10n.format("安全余量 %@", CleanNestFormatting.memoryBytes(snapshot.safeModelHeadroomBytes)))
+                // Headroom up to the 85% unified-memory waterline (`UnifiedMemorySandboxCalculator.safetyReserveRatio`).
+                Text(CNL10n.format("85%% 水位余量 %@", CleanNestFormatting.memoryBytes(snapshot.safeModelHeadroomBytes)))
                     .font(.system(size: 10.5, weight: .medium).monospacedDigit())
                     .foregroundStyle(secondaryTextColor)
                     .lineLimit(1)
@@ -1318,7 +1422,7 @@ struct DesktopWidgetHUDCardSurface: View {
                 .fixedSize(horizontal: true, vertical: false)
             }
 
-            DesktopWidgetMemoryBar(summary: mem, isDark: isDark)
+            DesktopWidgetMemoryBar(summary: mem, isDark: isDark, isCosmic: visualSkin == .cosmic)
 
             if snapshot.activeLocalModelNames.isEmpty {
                 Text(CNL10n.string("当前未检出驻留本地模型"))
@@ -1396,13 +1500,14 @@ struct DesktopWidgetHUDCardSurface: View {
                     totalBytes: totalBytes,
                     freeBytes: snapshot.apfsAvailableBytes,
                     candidateBytes: snapshot.reclaimableCandidateBytes,
-                    isDark: isDark
+                    isDark: isDark,
+                    isCosmic: visualSkin == .cosmic
                 )
             }
 
             Text(
                 snapshot.reclaimableCandidateBytes > 0
-                    ? CNL10n.format("APFS 可用 · 可减负候选 %@", CleanNestFormatting.bytes(snapshot.reclaimableCandidateBytes))
+                    ? CNL10n.format("系统盘可用 · 可回收 %@", CleanNestFormatting.bytes(snapshot.reclaimableCandidateBytes))
                     : CNL10n.string("APFS 实时可用空间 · 点击可运行 7 维省空间诊断")
             )
             .font(.system(size: 10.5).monospacedDigit())
@@ -1464,7 +1569,12 @@ struct DesktopWidgetHUDCardSurface: View {
             }
 
             if let incident = snapshot.latestIncidentSummary {
-                Text(CNL10n.format("最近黑匣子：%@", IncidentSummaryNormalizer.humanized(incident)))
+                // Historical capture: always show when it happened so it never reads as the live pressure state.
+                Text(
+                    snapshot.latestIncidentAt.map {
+                        CNL10n.format("最近黑匣子（%@）：%@", Self.clockText($0), IncidentSummaryNormalizer.humanized(incident))
+                    } ?? CNL10n.format("最近黑匣子：%@", IncidentSummaryNormalizer.humanized(incident))
+                )
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(readableWarningTint)
                     .lineLimit(1)
@@ -1524,7 +1634,7 @@ struct DesktopWidgetHUDCardSurface: View {
 
     private var cardFooter: some View {
         HStack(spacing: 6) {
-            Text(CNL10n.format("更新于 %@", snapshot.generatedAt.formatted(date: .omitted, time: .shortened)))
+            Text(Self.updateFooterText(generatedAt: snapshot.generatedAt, relative: Self.usesRelativeUpdateFooter()))
                 .font(.system(size: 10).monospacedDigit())
                 .foregroundStyle(tertiaryTextColor)
             Spacer()
@@ -1568,7 +1678,10 @@ private struct DesktopWidgetHUDCardView: View {
         .padding(DesktopWidgetCardKind.shadowOutset)
         .frame(width: kind.panelSize.width, height: kind.panelSize.height)
         .environment(\.cnVisualSkin, viewModel.visualSkin)
-        .preferredColorScheme(viewModel.appearancePreference.preferredColorScheme)
+        .tint(viewModel.visualSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold : nil)
+        .preferredColorScheme(CNSurfaceTokens.resolvedColorScheme(for: viewModel.appearancePreference, skin: viewModel.visualSkin))
+        // Re-identify the NSPanel root on skin change so every cached token re-resolves instantly.
+        .id(viewModel.visualSkin)
         .contextMenu {
             Button(CNL10n.string("打开对应工作台")) {
                 if kind == .spaceAndWorkspace {
@@ -1599,6 +1712,7 @@ private struct DesktopWidgetStorageAuroraBar: View {
     let freeBytes: Int64
     let candidateBytes: Int64
     let isDark: Bool
+    var isCosmic: Bool = false
 
     var body: some View {
         let scheme: ColorScheme = isDark ? .dark : .light
@@ -1622,10 +1736,12 @@ private struct DesktopWidgetStorageAuroraBar: View {
                         Capsule()
                             .fill(
                                 LinearGradient(
-                                    colors: [
-                                        CNSurfaceTokens.auroraIce(for: scheme),
-                                        CNSurfaceTokens.auroraIndigo(for: scheme)
-                                    ],
+                                    colors: isCosmic
+                                        ? [CNSurfaceTokens.cosmicCopperGlow, CNSurfaceTokens.cosmicAmberGold]
+                                        : [
+                                            CNSurfaceTokens.auroraIce(for: scheme),
+                                            CNSurfaceTokens.auroraIndigo(for: scheme)
+                                        ],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
@@ -1634,16 +1750,16 @@ private struct DesktopWidgetStorageAuroraBar: View {
 
                         if candWidth > 0 {
                             Capsule()
-                                .fill(CNSurfaceTokens.auroraEmerald(for: scheme))
+                                .fill(isCosmic ? CNSurfaceTokens.cosmicChampagne : CNSurfaceTokens.auroraEmerald(for: scheme))
                                 .frame(width: min(candWidth, max(0, w - coreWidth - 1.5)), height: 5.5)
                         }
                     }
 
                     // Soft leading endpoint glint (strictly flat bar, zero spherical handle)
                     Capsule()
-                        .fill(isDark ? Color.white.opacity(0.85) : CNSurfaceTokens.auroraEmerald(for: .light))
+                        .fill(isCosmic ? CNSurfaceTokens.cosmicChampagne : (isDark ? Color.white.opacity(0.85) : CNSurfaceTokens.auroraEmerald(for: .light)))
                         .frame(width: 5, height: 5.5)
-                        .shadow(color: CNSurfaceTokens.auroraIce(for: scheme).opacity(isDark ? 0.72 : 0.32), radius: 4)
+                        .shadow(color: (isCosmic ? CNSurfaceTokens.cosmicAmberGold : CNSurfaceTokens.auroraIce(for: scheme)).opacity(isDark ? 0.62 : 0.32), radius: 4)
                         .offset(x: max(0, tipX - 5))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -1657,6 +1773,7 @@ private struct DesktopWidgetStorageAuroraBar: View {
 private struct DesktopWidgetMemoryBar: View {
     let summary: WidgetMemorySandboxSummary
     let isDark: Bool
+    var isCosmic: Bool = false
 
     private struct Segment: Identifiable {
         let id: MemorySandboxBucketKind
@@ -1665,6 +1782,22 @@ private struct DesktopWidgetMemoryBar: View {
 
     private func auroraColor(for bucket: MemorySandboxBucketKind) -> Color {
         let scheme: ColorScheme = isDark ? .dark : .light
+        if isCosmic {
+            switch bucket {
+            case .kernelWiredAndCompressed:
+                return CNSurfaceTokens.cosmicCopperGlow.opacity(0.85)
+            case .localModelRuntime:
+                return CNSurfaceTokens.cosmicChampagne
+            case .agentAndMCPStack:
+                return CNSurfaceTokens.cosmicAmberGold
+            case .containersAndVMs:
+                return Color(red: 0.62, green: 0.45, blue: 0.32)
+            case .generalApps:
+                return CNSurfaceTokens.cosmicSecondaryInk.opacity(0.45)
+            case .freeAndReclaimable:
+                return Color.white.opacity(0.14)
+            }
+        }
         switch bucket {
         case .kernelWiredAndCompressed:
             return CNSurfaceTokens.auroraIndigo(for: scheme)
@@ -1673,7 +1806,7 @@ private struct DesktopWidgetMemoryBar: View {
         case .agentAndMCPStack:
             return CNSurfaceTokens.auroraIce(for: scheme)
         case .containersAndVMs:
-            return isDark ? Color(red: 0.376, green: 0.647, blue: 0.980) : Color(red: 0.251, green: 0.569, blue: 0.776)
+            return isDark ? Color(red: 0.376, green: 0.647, blue: 0.980).cosmicWarm(Color(red: 0.980, green: 0.740, blue: 0.529)) : Color(red: 0.251, green: 0.569, blue: 0.776).cosmicWarm(Color(red: 0.776, green: 0.568, blue: 0.419))
         case .generalApps:
             return isDark ? Color.white.opacity(0.32) : Color(red: 0.48, green: 0.50, blue: 0.55).opacity(0.55)
         case .freeAndReclaimable:
@@ -1704,9 +1837,9 @@ private struct DesktopWidgetMemoryBar: View {
                 if consumedWidth > 6 {
                     let tipX = min(totalWidth, consumedWidth)
                     Capsule()
-                        .fill(isDark ? Color.white.opacity(0.82) : CNSurfaceTokens.auroraIce(for: .light))
+                        .fill(isCosmic ? CNSurfaceTokens.cosmicChampagne : (isDark ? Color.white.opacity(0.82) : CNSurfaceTokens.auroraIce(for: .light)))
                         .frame(width: 4.5, height: 5.5)
-                        .shadow(color: CNSurfaceTokens.auroraEmerald(for: scheme).opacity(isDark ? 0.68 : 0.30), radius: 4)
+                        .shadow(color: (isCosmic ? CNSurfaceTokens.cosmicAmberGold : CNSurfaceTokens.auroraEmerald(for: scheme)).opacity(isDark ? 0.62 : 0.30), radius: 4)
                         .offset(x: max(0, tipX - 4.5))
                 }
             }

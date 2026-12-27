@@ -597,7 +597,7 @@ struct LocalModelsView: View {
                             disableSupervisor: true
                         )
                     } label: {
-                        Label("停用守护…", systemImage: "arrow.triangle.2.circlepath")
+                        Label("停用守护", systemImage: "arrow.triangle.2.circlepath")
                     }
                     .disabled(store.stoppingExternalLocalModelRuntimeID != nil)
                 } else if runtime.supervisor?.canEnable == true {

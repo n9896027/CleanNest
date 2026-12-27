@@ -2304,15 +2304,15 @@ private func providerTint(_ provider: AgentWorkspaceProvider) -> Color {
     switch provider {
     case .codex: return CNTheme.cyan
     case .claude: return Color(red: 0.86, green: 0.52, blue: 0.32)
-    case .piAgent: return Color(red: 0.38, green: 0.72, blue: 0.98)
-    case .kimi: return Color(red: 0.30, green: 0.55, blue: 0.98)
+    case .piAgent: return Color(red: 0.38, green: 0.72, blue: 0.98).cosmicWarm(Color(red: 0.980, green: 0.740, blue: 0.529))
+    case .kimi: return Color(red: 0.30, green: 0.55, blue: 0.98).cosmicWarm(Color(red: 0.980, green: 0.740, blue: 0.529))
     case .workBuddy: return CNTheme.mint
     case .hermes: return CNTheme.mint
     case .openClaw: return Color(red: 0.95, green: 0.38, blue: 0.42)
-    case .trae: return Color(red: 0.42, green: 0.73, blue: 0.98)
+    case .trae: return Color(red: 0.42, green: 0.73, blue: 0.98).cosmicWarm(Color(red: 0.980, green: 0.740, blue: 0.529))
     case .miniMaxHub: return Color(red: 0.94, green: 0.60, blue: 0.24)
     case .xiaoyunque: return Color.secondary
-    case .cursor: return Color(red: 0.34, green: 0.62, blue: 0.98)
+    case .cursor: return Color(red: 0.34, green: 0.62, blue: 0.98).cosmicWarm(Color(red: 0.980, green: 0.740, blue: 0.529))
     case .windsurf: return CNTheme.mint
     case .t3Code: return CNTheme.mint
     }

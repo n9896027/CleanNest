@@ -1,6 +1,72 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "请稍候": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please wait"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请稍候"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請稍候"
+          }
+        }
+      }
+    },
+    "85%% 水位余量 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "85%% waterline headroom %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "85%% 水位余量 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "85%% 水位餘量 %@"
+          }
+        }
+      }
+    },
+    "刚刚更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated just now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刚刚更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剛剛更新"
+          }
+        }
+      }
+    },
     "\n\n提醒：基础检查没有发现明确异常。反复重启不会让 Mac 更快。": {
       "localizations": {
         "en": {
@@ -36012,11 +36078,12 @@
       }
     },
     "关闭": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close"
+            "value": "Off"
           }
         },
         "zh-Hans": {
@@ -57257,28 +57324,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "安全與驗證資訊"
-          }
-        }
-      }
-    },
-    "安全余量 %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Headroom %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安全余量 %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安全餘量 %@"
           }
         }
       }
@@ -154845,6 +154890,2405 @@
           "stringUnit": {
             "state": "translated",
             "value": "；建議切換為「一體式緊湊條」或開啟靜息自動收合。"
+          }
+        }
+      }
+    },
+    "超新星 Hypernova": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超新星 Hypernova"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超新星 Hypernova"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hypernova"
+          }
+        }
+      }
+    },
+    "柔光流云 Serene": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柔光流云 Serene"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柔光流雲 Serene"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serene"
+          }
+        }
+      }
+    },
+    "极光动效档位": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极光动效档位"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極光動效檔位"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurora Motion Tier"
+          }
+        }
+      }
+    },
+    "超新星档位前台满血运行原生 60/120fps ProMotion 旋度极光与景深星尘；柔光流云档位降低流云节律，失焦与后台均自动冻结至 0.00 FPS。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超新星档位前台满血运行原生 60/120fps ProMotion 旋度极光与景深星尘；柔光流云档位降低流云节律，失焦与后台均自动冻结至 0.00 FPS。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超新星檔位前景滿載運行原生 60/120fps ProMotion 旋度極光與景深星塵；柔光流雲檔位降低流雲節律，失焦與背景均自動凍結至 0.00 FPS。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hypernova runs native 60/120fps ProMotion curl-noise aurora and depth stardust while active; Serene lowers cloud cadence. Both automatically freeze to 0.00 FPS when unfocused or hidden."
+          }
+        }
+      }
+    },
+    "宇宙主宰 Cosmic Sovereign": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosmic Sovereign"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宇宙主宰 Cosmic Sovereign"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宇宙主宰 Cosmic Sovereign"
+          }
+        }
+      }
+    },
+    "极光超新星 Hypernova": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hypernova"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极光超新星 Hypernova"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極光超新星 Hypernova"
+          }
+        }
+      }
+    },
+    "静谧星云 Serene": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serene"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "静谧星云 Serene"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "靜謐星雲 Serene"
+          }
+        }
+      }
+    },
+    "Pro 视觉引擎模式": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Visual Engine Mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro 视觉引擎模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro 視覺引擎模式"
+          }
+        }
+      }
+    },
+    "宇宙主宰启用 20,480 颗 Metal Compute 三维引力粒子吸积盘与天体星盘操控台；极光超新星呈现液态光学流光天幕；静谧星云以 24 FPS 柔和运行。失焦与后台均自动冻结至 0.00 FPS。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosmic Sovereign runs 20,480 Metal Compute 3D gravitational accretion particles with the Astrolabe tactical HUD; Hypernova renders liquid-optical aurora curtains; Serene flows gently at 24 FPS. All modes automatically freeze to 0.00 FPS when unfocused or hidden."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宇宙主宰启用 20,480 颗 Metal Compute 三维引力粒子吸积盘与天体星盘操控台；极光超新星呈现液态光学流光天幕；静谧星云以 24 FPS 柔和运行。失焦与后台均自动冻结至 0.00 FPS。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宇宙主宰啟用 20,480 顆 Metal Compute 三維引力粒子吸積盤與天體星盤操控台；極光超新星呈現液態光學流光天幕；靜謐星雲以 24 FPS 柔和運行。失焦與背景均自動凍結至 0.00 FPS。"
+          }
+        }
+      }
+    },
+    "经典": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典"
+          }
+        }
+      }
+    },
+    "极光": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极光"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極光"
+          }
+        }
+      }
+    },
+    "星海鲲鹏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosmic Sovereign"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星海鲲鹏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星海鯤鵬"
+          }
+        }
+      }
+    },
+    "18.1 经典清晰 Classic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "18.1 Classic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "18.1 经典清晰 Classic"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "18.1 經典清晰 Classic"
+          }
+        }
+      }
+    },
+    "v20 极光玻璃 Aurora": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 Aurora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 极光玻璃 Aurora"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 極光玻璃 Aurora"
+          }
+        }
+      }
+    },
+    "星海鲲鹏 Cosmic Sovereign": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosmic Sovereign"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星海鲲鹏 Cosmic Sovereign"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星海鯤鵬 Cosmic Sovereign"
+          }
+        }
+      }
+    },
+    "常驻巡游": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always Roaming"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常驻巡游"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常駐巡遊"
+          }
+        }
+      }
+    },
+    "仅静置现身": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle Only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅静置现身"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅靜置現身"
+          }
+        }
+      }
+    },
+    "三阶界面皮肤": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Three-Tier Visual Skin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "三阶界面皮肤"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "三階介面皮膚"
+          }
+        }
+      }
+    },
+    "免费版永久直享 v20 极光（默认）与 18.1 纯平经典（零 Metal 0.00 FPS）；Pro 离线许可专享 65k 亚像素微尘与 18 羽脉「星海鲲鹏」操控台（未激活支持纯内存免费试穿）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free edition permanently includes v20 Aurora (default) and 18.1 flat Classic (zero Metal, 0.00 FPS). Offline Pro CN1 unlocks the 65k sub-pixel & 18-vein Astral Kunpeng Cosmic Sovereign console (free in-memory try-on)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费版永久直享 v20 极光（默认）与 18.1 纯平经典（零 Metal 0.00 FPS）；Pro 离线许可专享 65k 亚像素微尘与 18 羽脉「星海鲲鹏」操控台（未激活支持纯内存免费试穿）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費版永久直享 v20 極光（預設）與 18.1 純平經典（零 Metal 0.00 FPS）；Pro 離線授權專享 65k 亞像素微塵與 18 羽脈「星海鯤鵬」操控台（未啟用支援純記憶體免費試穿）。"
+          }
+        }
+      }
+    },
+    "免费 · 零耗": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free · Zero Metal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费 · 零耗"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費 · 零耗"
+          }
+        }
+      }
+    },
+    "免费默认": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free Default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费默认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費預設"
+          }
+        }
+      }
+    },
+    "Pro · 免费试穿": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro · Free Try-On"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro · 免费试穿"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro · 免費試穿"
+          }
+        }
+      }
+    },
+    "Pro 专享": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Exclusive"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro 专享"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro 專享"
+          }
+        }
+      }
+    },
+    "纯平高对比实色表面，零 Metal 设备初始化、前台静置 0.00 FPS。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flat high-contrast solid surfaces with zero Metal initialization and 0.00 FPS idle foreground."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纯平高对比实色表面，零 Metal 设备初始化、前台静置 0.00 FPS。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "純平高對比實色表面，零 Metal 裝置初始化、前景靜置 0.00 FPS。"
+          }
+        }
+      }
+    },
+    "原版黑曜夜光谱与暖白瓷光学玻璃，温润 ~20fps 极光核。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original Obsidian Night & Warm Porcelain optical glass with a gentle ~20fps Metal aurora core."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原版黑曜夜光谱与暖白瓷光学玻璃，温润 ~20fps 极光核。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原版黑曜夜光譜與暖白瓷光學玻璃，溫潤 ~20fps 極光核。"
+          }
+        }
+      }
+    },
+    "65k 亚像素 5 旋臂卡冈图雅 + 24k 粒子 18 羽脉星海鲲鹏 + 0.5pt 发丝星盘。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65k sub-pixel 5-arm Gargantua disk + 24k 18-vein skeletal Astral Kunpeng + 0.5pt hairline astrolabe."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65k 亚像素 5 旋臂卡冈图雅 + 24k 粒子 18 羽脉星海鲲鹏 + 0.5pt 发丝星盘。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65k 亞像素 5 旋臂卡岡圖雅 + 24k 粒子 18 羽脈星海鯤鵬 + 0.5pt 髮絲星盤。"
+          }
+        }
+      }
+    },
+    "星海鲲鹏巡游模式": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Astral Kunpeng Roaming"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星海鲲鹏巡游模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星海鯤鵬巡遊模式"
+          }
+        }
+      }
+    },
+    "控制 18 羽脉三维骨骼星海鲲鹏在吸积盘星域中的现身策略；失焦 2 秒与后台均自动冻结至 0.00 FPS。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controls how the 18-vein 3D skeletal Astral Kunpeng roams the accretion disk; automatically freezes to 0.00 FPS after 2s unfocused."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制 18 羽脉三维骨骼星海鲲鹏在吸积盘星域中的现身策略；失焦 2 秒与后台均自动冻结至 0.00 FPS。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制 18 羽脈三維骨骼星海鯤鵬在吸積盤星域中的現身策略；失焦 2 秒與背景均自動凍結至 0.00 FPS。"
+          }
+        }
+      }
+    },
+    "三阶界面皮肤均完整支持跟随系统、亮色与暗色模式。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All three visual skins support Follow System, Light, and Dark appearances."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "三阶界面皮肤均完整支持跟随系统、亮色与暗色模式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "三階介面皮膚均完整支援跟隨系統、亮色與暗色模式。"
+          }
+        }
+      }
+    },
+    "正在免费试穿 Pro「星海鲲鹏」65k 微尘宇宙操控台 · 原 v20 极光与经典皮肤永久免费": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previewing Pro Cosmic Sovereign 65k Particle Console · v20 Aurora & Classic stay permanently free"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在免费试穿 Pro「星海鲲鹏」65k 微尘宇宙操控台 · 原 v20 极光与经典皮肤永久免费"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在免費試穿 Pro「星海鯤鵬」65k 微塵宇宙操控台 · 原 v20 極光與經典皮膚永久免費"
+          }
+        }
+      }
+    },
+    "激活离线 CN1 许可即可永久启用「星海鲲鹏」65k 粒子宇宙操控台与全部 Pro 能力。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activate an offline CN1 license to permanently unlock the Cosmic Sovereign 65k Console and all Pro features."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "激活离线 CN1 许可即可永久启用「星海鲲鹏」65k 粒子宇宙操控台与全部 Pro 能力。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用離線 CN1 授權即可永久啟用「星海鯤鵬」65k 粒子宇宙操控台與全部 Pro 能力。"
+          }
+        }
+      }
+    },
+    "v20 极光与 18.1 经典均已永久免费直享；全新 Pro 旗舰「星海鲲鹏」65k 粒子操控台现已开放免费试穿。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 Aurora and 18.1 Classic are permanently free; try the flagship Pro Cosmic Sovereign 65k Console in memory anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 极光与 18.1 经典均已永久免费直享；全新 Pro 旗舰「星海鲲鹏」65k 粒子操控台现已开放免费试穿。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 極光與 18.1 經典均已永久免費直享；全新 Pro 旗艦「星海鯤鵬」65k 粒子操控台現已開放免費試穿。"
+          }
+        }
+      }
+    },
+    "星海鲲鹏 Cosmic Sovereign 旗舰皮肤": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosmic Sovereign Flagship Skin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星海鲲鹏 Cosmic Sovereign 旗舰皮肤"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星海鯤鵬 Cosmic Sovereign 旗艦皮膚"
+          }
+        }
+      }
+    },
+    "已永久解锁 65,536 亚像素微尘吸积盘、18 羽脉三维骨骼星海鲲鹏与 0.5pt 发丝星盘；v20 极光与经典皮肤同样随时可切。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permanently unlocked 65,536 sub-pixel Gargantua accretion disk, 18-vein Astral Kunpeng & 0.5pt astrolabe; v20 Aurora and Classic remain available anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已永久解锁 65,536 亚像素微尘吸积盘、18 羽脉三维骨骼星海鲲鹏与 0.5pt 发丝星盘；v20 极光与经典皮肤同样随时可切。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已永久解鎖 65,536 亞像素微塵吸積盤、18 羽脈三維骨骼星海鯤鵬與 0.5pt 髮絲星盤；v20 極光與經典皮膚同樣隨時可切。"
+          }
+        }
+      }
+    },
+    "v20 极光与 18.1 经典已全面免费直享；Pro 离线许可专享 65k 亚像素微尘与 24k 三维骨骼星海鲲鹏操控台，支持纯内存免费试穿。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 Aurora and 18.1 Classic are free for everyone; offline Pro unlocks the 65k sub-pixel & 24k Astral Kunpeng console with free in-memory try-on."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 极光与 18.1 经典已全面免费直享；Pro 离线许可专享 65k 亚像素微尘与 24k 三维骨骼星海鲲鹏操控台，支持纯内存免费试穿。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 極光與 18.1 經典已全面免費直享；Pro 離線授權專享 65k 亞像素微塵與 24k 三維骨骼星海鯤鵬操控台，支援純記憶體免費試穿。"
+          }
+        }
+      }
+    },
+    "切换 v20 极光": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to v20 Aurora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换 v20 极光"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換 v20 極光"
+          }
+        }
+      }
+    },
+    "启用星海鲲鹏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Cosmic Sovereign"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用星海鲲鹏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用星海鯤鵬"
+          }
+        }
+      }
+    },
+    "免费试穿星海鲲鹏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Cosmic Sovereign"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费试穿星海鲲鹏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費試穿星海鯤鵬"
+          }
+        }
+      }
+    },
+    "拖拽 360° 旋转视角 · 双击复位": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag 360° to Orbit · Double-click Reset"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖拽 360° 旋转视角 · 双击复位"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖曳 360° 旋轉視角 · 雙擊重設"
+          }
+        }
+      }
+    },
+    "可安全释放": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safe to Reclaim"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可安全释放"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可安全釋放"
+          }
+        }
+      }
+    },
+    "全景星盘": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panorama Astrolabe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全景星盘"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全景星盤"
+          }
+        }
+      }
+    },
+    "鲲鹏追随特写": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow Kunpeng"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鲲鹏追随特写"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鯤鵬追隨特寫"
+          }
+        }
+      }
+    },
+    "振翼掀星浪": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kunpeng Surge"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "振翼掀星浪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "振翼掀星浪"
+          }
+        }
+      }
+    },
+    "引力波扫描": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravity Scan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引力波扫描"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引力波掃描"
+          }
+        }
+      }
+    },
+    "仙鲸特写": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仙鲸特写"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仙鯨特寫"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whale Closeup"
+          }
+        }
+      }
+    },
+    "展翼掀浪": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展翼掀浪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展翼掀浪"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wing Surge"
+          }
+        }
+      }
+    },
+    "引力扫描": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引力扫描"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引力掃描"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravity Scan"
+          }
+        }
+      }
+    },
+    "查看清理": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看清理"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Cleanup"
+          }
+        }
+      }
+    },
+    "引力波全星域扫描中": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引力波全星域扫描中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引力波全星域掃描中"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravitational Wave Scan"
+          }
+        }
+      }
+    },
+    "已永久解锁 Apple Aerial 同源 1600p 10-bit HEVC 无缝黑洞电影底片与暖曜铜金玻璃操控台；v20 极光与经典皮肤同样随时可切。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permanently unlocks the Apple Aerial-style 1600p 10-bit HEVC seamless black hole plate and warm-obsidian copper-gold console; v20 Aurora and Classic stay available anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已永久解锁 Apple Aerial 同源 1600p 10-bit HEVC 无缝黑洞电影底片与暖曜铜金玻璃操控台；v20 极光与经典皮肤同样随时可切。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已永久解鎖 Apple Aerial 同源 1600p 10-bit HEVC 無縫黑洞電影底片與暖曜銅金玻璃操控台；v20 極光與經典皮膚同樣隨時可切。"
+          }
+        }
+      }
+    },
+    "v20 极光与 18.1 经典已全面免费直享；Pro 离线许可专享电影级黑洞底片「星海鲲鹏」操控台，支持纯内存免费试穿。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 Aurora and 18.1 Classic are free for everyone; offline Pro unlocks the cinematic black hole film-plate Cosmic Sovereign console with free in-memory try-on."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 极光与 18.1 经典已全面免费直享；Pro 离线许可专享电影级黑洞底片「星海鲲鹏」操控台，支持纯内存免费试穿。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 極光與 18.1 經典已全面免費直享；Pro 離線授權專享電影級黑洞底片「星海鯤鵬」操控台，支援純記憶體免費試穿。"
+          }
+        }
+      }
+    },
+    "正在免费试穿 Pro「星海鲲鹏」电影底片操控台 · 原 v20 极光与经典皮肤永久免费": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previewing Pro Cosmic Sovereign film-plate console · v20 Aurora and Classic stay permanently free"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在免费试穿 Pro「星海鲲鹏」电影底片操控台 · 原 v20 极光与经典皮肤永久免费"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在免費試穿 Pro「星海鯤鵬」電影底片操控台 · 原 v20 極光與經典皮膚永久免費"
+          }
+        }
+      }
+    },
+    "激活离线 CN1 许可即可永久启用「星海鲲鹏」电影底片操控台与全部 Pro 能力。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activate an offline CN1 license to permanently unlock the Cosmic Sovereign film-plate console and all Pro features."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "激活离线 CN1 许可即可永久启用「星海鲲鹏」电影底片操控台与全部 Pro 能力。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用離線 CN1 授權即可永久啟用「星海鯤鵬」電影底片操控台與全部 Pro 能力。"
+          }
+        }
+      }
+    },
+    "v20 极光与 18.1 经典均已永久免费直享；全新 Pro 旗舰「星海鲲鹏」电影底片操控台现已开放免费试穿。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 Aurora and 18.1 Classic are permanently free; try the flagship Pro Cosmic Sovereign film-plate console in memory anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 极光与 18.1 经典均已永久免费直享；全新 Pro 旗舰「星海鲲鹏」电影底片操控台现已开放免费试穿。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v20 極光與 18.1 經典均已永久免費直享；全新 Pro 旗艦「星海鯤鵬」電影底片操控台現已開放免費試穿。"
+          }
+        }
+      }
+    },
+    "免费版永久直享 v20 极光（默认）与 18.1 纯平经典（零 Metal 0.00 FPS）；Pro 离线许可专享电影级黑洞底片「星海鲲鹏」操控台（未激活支持纯内存免费试穿）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free edition permanently includes v20 Aurora (default) and 18.1 flat Classic (zero Metal, 0.00 FPS). Offline Pro unlocks the cinematic black hole film-plate Cosmic Sovereign console (free in-memory try-on)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费版永久直享 v20 极光（默认）与 18.1 纯平经典（零 Metal 0.00 FPS）；Pro 离线许可专享电影级黑洞底片「星海鲲鹏」操控台（未激活支持纯内存免费试穿）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費版永久直享 v20 極光（預設）與 18.1 純平經典（零 Metal 0.00 FPS）；Pro 離線授權專享電影級黑洞底片「星海鯤鵬」操控台（未啟用支援純記憶體免費試穿）。"
+          }
+        }
+      }
+    },
+    "Apple Aerial 同源 1600p 10-bit HEVC 无缝黑洞电影底片 + 暖曜铜金交互透镜。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Aerial-style 1600p 10-bit HEVC seamless black hole plate with warm-obsidian copper-gold interactive lens."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Aerial 同源 1600p 10-bit HEVC 无缝黑洞电影底片 + 暖曜铜金交互透镜。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Aerial 同源 1600p 10-bit HEVC 無縫黑洞電影底片 + 暖曜銅金互動透鏡。"
+          }
+        }
+      }
+    },
+    "宇宙电影母片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosmic Film Plates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宇宙电影母片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宇宙電影母片"
+          }
+        }
+      }
+    },
+    "待嵌入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Bundled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待嵌入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待嵌入"
+          }
+        }
+      }
+    },
+    "离线已就绪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready Offline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线已就绪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線已就緒"
+          }
+        }
+      }
+    },
+    "1600p 视网膜内置母片 · 已就绪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p Retina Bundled Plate · Ready"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p 视网膜内置母片 · 已就绪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p 視網膜內建母片 · 已就緒"
+          }
+        }
+      }
+    },
+    "1600p 视网膜内置母片 · 未找到": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p Retina Bundled Plate · Missing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p 视网膜内置母片 · 未找到"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p 視網膜內建母片 · 找不到"
+          }
+        }
+      }
+    },
+    "4K 超清扩展包 · 已校验": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K Ultra-HD Expansion · Verified"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 超清扩展包 · 已校验"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 超清擴充包 · 已驗證"
+          }
+        }
+      }
+    },
+    "4K 超清扩展包 · 按需": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K Ultra-HD Expansion · On Demand"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 超清扩展包 · 按需"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 超清擴充包 · 按需"
+          }
+        }
+      }
+    },
+    "仅在本地校验通过后启用，绝不后台静默联网": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activates only after local checksum verification; never connects silently in the background"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在本地校验通过后启用，绝不后台静默联网"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅於本機驗證通過後啟用，絕不背景靜默連線"
+          }
+        }
+      }
+    },
+    "预留用于后续电影级合成母片的现身策略；失焦 2 秒与后台均自动冻结至 0.00 FPS。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reserved presence policy for future cinematic composite plates; automatically freezes to 0.00 FPS after 2s unfocused or in background."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预留用于后续电影级合成母片的现身策略；失焦 2 秒与后台均自动冻结至 0.00 FPS。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預留用於後續電影級合成母片的現身策略；失焦 2 秒與背景均自動凍結至 0.00 FPS。"
+          }
+        }
+      }
+    },
+    "1600p 视网膜内置母片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p Retina Bundled Plate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p 视网膜内置母片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p 視網膜內建母片"
+          }
+        }
+      }
+    },
+    "4K 超清扩展包": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K Ultra-HD Expansion"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 超清扩展包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 超清擴充包"
+          }
+        }
+      }
+    },
+    "正在扫描…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在扫描…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在掃描…"
+          }
+        }
+      }
+    },
+    "只读检查可回收空间，不会删除任何文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only check of reclaimable space; nothing is deleted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读检查可回收空间，不会删除任何文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀檢查可回收空間，不會刪除任何檔案"
+          }
+        }
+      }
+    },
+    "可回收": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reclaimable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可回收"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可回收"
+          }
+        }
+      }
+    },
+    "电影级背景素材": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinematic Background"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影级背景素材"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電影級背景素材"
+          }
+        }
+      }
+    },
+    "已内置 · 离线可用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built In · Works Offline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已内置 · 离线可用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已內建 · 離線可用"
+          }
+        }
+      }
+    },
+    "未找到内置素材": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in Footage Missing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到内置素材"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到內建素材"
+          }
+        }
+      }
+    },
+    "1600p 高清背景": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p HD Background"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p 高清背景"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p 高清背景"
+          }
+        }
+      }
+    },
+    "已内置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built In"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已内置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已內建"
+          }
+        }
+      }
+    },
+    "可从本地文件导入，CleanNest 不会联网下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from a local file; CleanNest never downloads it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可从本地文件导入，CleanNest 不会联网下载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可從本機檔案匯入，CleanNest 不會連網下載"
+          }
+        }
+      }
+    },
+    "预留": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reserved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预留"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預留"
+          }
+        }
+      }
+    },
+    "预留 4K 超清离线扩展槽位，当前内置 1600p 高清背景已就绪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reserved slot for an offline 4K Ultra-HD expansion; the built-in 1600p HD backdrop is ready"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预留 4K 超清离线扩展槽位，当前内置 1600p 高清背景已就绪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預留 4K 超清離線擴充槽位，目前內建 1600p 高畫質背景已就緒"
+          }
+        }
+      }
+    },
+    "经典清晰与极光玻璃两套皮肤均完整支持跟随系统、亮色与暗色模式（星海鲲鹏固定为深空暗色）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both Classic and Aurora skins fully support System, Light, and Dark appearance modes (Cosmic Sovereign stays in deep-space dark)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典清晰与极光玻璃两套皮肤均完整支持跟随系统、亮色与暗色模式（星海鲲鹏固定为深空暗色）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典清晰與極光玻璃兩套風格皆完整支援跟隨系統、淺色與深色模式（星海鯤鵬固定為深空暗色）。"
+          }
+        }
+      }
+    },
+    "已安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安装"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安裝"
+          }
+        }
+      }
+    },
+    "经典与极光两款外观永久免费；星海鲲鹏是 Pro 专属的电影级外观，未激活也可随时免费体验，退出后不会保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classic and Aurora are free forever. Cosmic Sovereign is a cinematic Pro look you can try for free anytime without activating; nothing is kept after you exit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典与极光两款外观永久免费；星海鲲鹏是 Pro 专属的电影级外观，未激活也可随时免费体验，退出后不会保留。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典與極光兩款外觀永久免費；星海鯤鵬是 Pro 專屬的電影級外觀，未啟用也可隨時免費體驗，退出後不會保留。"
+          }
+        }
+      }
+    },
+    "免费 · 最省电": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free · Most Efficient"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费 · 最省电"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費 · 最省電"
+          }
+        }
+      }
+    },
+    "经典清晰": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classic Clarity"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典清晰"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典清晰"
+          }
+        }
+      }
+    },
+    "纯平高对比界面，不运行动态背景，最省电。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flat, high-contrast surfaces with no animated background, the most power-efficient option."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纯平高对比界面，不运行动态背景，最省电。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "純平高對比介面，不執行動態背景，最省電。"
+          }
+        }
+      }
+    },
+    "极光玻璃": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurora Glass"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极光玻璃"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極光玻璃"
+          }
+        }
+      }
+    },
+    "原版黑曜夜光与暖白瓷玻璃质感，搭配轻柔的极光动态背景。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original obsidian-night and warm-porcelain glass look with a gentle animated aurora."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原版黑曜夜光与暖白瓷玻璃质感，搭配轻柔的极光动态背景。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原版黑曜夜光與暖白瓷玻璃質感，搭配輕柔的極光動態背景。"
+          }
+        }
+      }
+    },
+    "体验中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trying Now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体验中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "體驗中"
+          }
+        }
+      }
+    },
+    "Pro · 可免费体验": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro · Free to Try"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro · 可免费体验"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro · 可免費體驗"
+          }
+        }
+      }
+    },
+    "1600p 高清黑洞星海动态背景，搭配暖铜金色界面。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A 1600p cinematic black-hole starscape with warm copper-gold surfaces."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p 高清黑洞星海动态背景，搭配暖铜金色界面。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1600p 高清黑洞星海動態背景，搭配暖銅金色介面。"
+          }
+        }
+      }
+    },
+    "设置鲲鹏在星海中出现的时机。窗口失去焦点 2 秒或进入后台时，动画会自动暂停以节省电量。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose when the Kunpeng appears in the starscape. To save power, animation pauses 2 seconds after the window loses focus or when it moves to the background."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置鲲鹏在星海中出现的时机。窗口失去焦点 2 秒或进入后台时，动画会自动暂停以节省电量。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定鯤鵬在星海中出現的時機。視窗失去焦點 2 秒或進入背景時，動畫會自動暫停以節省電量。"
+          }
+        }
+      }
+    },
+    "已永久解锁星海鲲鹏电影级外观；经典与极光外观也可随时切换。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosmic Sovereign is unlocked for good; you can still switch to Classic or Aurora anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已永久解锁星海鲲鹏电影级外观；经典与极光外观也可随时切换。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已永久解鎖星海鯤鵬電影級外觀；經典與極光外觀也可隨時切換。"
+          }
+        }
+      }
+    },
+    "经典与极光外观永久免费；星海鲲鹏为 Pro 专属电影级外观，可先免费体验。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classic and Aurora are free forever; Cosmic Sovereign is a cinematic Pro look you can try for free first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典与极光外观永久免费；星海鲲鹏为 Pro 专属电影级外观，可先免费体验。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典與極光外觀永久免費；星海鯤鵬為 Pro 專屬電影級外觀，可先免費體驗。"
+          }
+        }
+      }
+    },
+    "系统盘可用 · 可回收 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startup disk free · %@ reclaimable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统盘可用 · 可回收 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統磁碟可用 · 可回收 %@"
+          }
+        }
+      }
+    },
+    "最近黑匣子（%@）：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last incident (%@): %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近黑匣子（%@）：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近黑匣子（%@）：%@"
+          }
+        }
+      }
+    },
+    "内存带宽": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory Bandwidth"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内存带宽"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶體頻寬"
+          }
+        }
+      }
+    },
+    "1 个模型服务运行中 · 已载入 %@ 个模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 model service running · %@ models loaded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 个模型服务运行中 · 已载入 %@ 个模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 個模型服務執行中 · 已載入 %@ 個模型"
+          }
+        }
+      }
+    },
+    "预计可腾退内存 %@ · 查看性能与温控预演": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About %@ of memory can be freed · Preview performance and thermal plans"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计可腾退内存 %@ · 查看性能与温控预演"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計可騰出記憶體 %@ · 查看效能與溫控預演"
+          }
+        }
+      }
+    },
+    "停用守护": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable Supervisor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用守护"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用守護"
+          }
+        }
+      }
+    },
+    "Apple 芯片 · 统一内存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Silicon · Unified Memory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 芯片 · 统一内存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 晶片 · 統一記憶體"
+          }
+        }
+      }
+    },
+    "内存压力 · 近 60 分钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory Pressure · Last 60 Min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内存压力 · 近 60 分钟"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶體壓力 · 近 60 分鐘"
+          }
+        }
+      }
+    },
+    "处理器温度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPU Temperature"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "处理器温度"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "處理器溫度"
+          }
+        }
+      }
+    },
+    "存储就绪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage Ready"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储就绪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存就緒"
+          }
+        }
+      }
+    },
+    "经典清晰 · 免费版": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classic Clarity · Free"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典清晰 · 免费版"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典清晰 · 免費版"
+          }
+        }
+      }
+    },
+    "星海鲲鹏 · Pro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosmic Sovereign · Pro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星海鲲鹏 · Pro"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星海鯤鵬 · Pro"
+          }
+        }
+      }
+    },
+    "极光玻璃 · 免费版": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurora Glass · Free"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极光玻璃 · 免费版"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極光玻璃 · 免費版"
+          }
+        }
+      }
+    },
+    "极光玻璃 · 省电模式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurora Glass · Low Power"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极光玻璃 · 省电模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極光玻璃 · 省電模式"
+          }
+        }
+      }
+    },
+    "内存压力曾升至警告 · Swap 4.8 GB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory pressure rose to warning · Swap 4.8 GB"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内存压力曾升至警告 · Swap 4.8 GB"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶體壓力曾升至警告 · Swap 4.8 GB"
           }
         }
       }

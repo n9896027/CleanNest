@@ -1,18 +1,95 @@
 import AppKit
 import SwiftUI
 
-/// Orthogonal visual skin architecture (`CNVisualSkin` × `AppAppearancePreference`).
-/// - `.classic`: Crisp flat high-contrast solid surfaces, zero Metal / 0.00 FPS, default for all free users.
-/// - `.aurora`: Obsidian Night Aurora / Warm Porcelain optical glass + lazy native Metal `HealthCore` (Pro / try-on).
+/// Orthogonal three-tier visual skin architecture (`CNVisualSkin` × `AppAppearancePreference`):
+/// - `.classic`: Free Tier 1 — Crisp flat 18.1 high-contrast solid surfaces, zero Metal / 0.00 FPS.
+/// - `.aurora`: Free Default Tier 2 — Original v0.20 Obsidian Night / Warm Porcelain optical glass + gentle ~20fps Metal core.
+/// - `.cosmic`: Pro Flagship Tier 3 (CN1 $19/$79, free in-memory try-on) — Cosmic Sovereign: built-in 1600p
+///              volumetric Gargantua accretion plate rendered zero-copy via Metal, under warm-obsidian minimal glass.
 public enum CNVisualSkin: String, Codable, CaseIterable, Sendable, Identifiable {
     case classic
     case aurora
+    case cosmic
 
     public var id: String { rawValue }
+
+    var shortSwitcherKey: String {
+        switch self {
+        case .classic: return "经典"
+        case .aurora: return "极光"
+    case .cosmic: return "星海鲲鹏"
+        }
+    }
+
+    var displayTitleKey: String {
+        switch self {
+        case .classic: return "经典清晰"
+        case .aurora: return "极光玻璃"
+        case .cosmic: return "星海鲲鹏"
+        }
+    }
+}
+
+/// Astral Kunpeng roaming behavior under `.cosmic` flagship skin.
+public enum KunpengRoamMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case always
+    case idleOnly
+    case off
+
+    public var id: String { rawValue }
+
+    var displayTitleKey: String {
+        switch self {
+        case .always: return "常驻巡游"
+        case .idleOnly: return "仅静置现身"
+        case .off: return "关闭"
+        }
+    }
+}
+
+/// Motion cadence tier retained for backward compatibility with existing preferences & benchmarks.
+public enum AuroraMotionTier: String, Codable, CaseIterable, Sendable, Identifiable {
+    case cosmicSovereign
+    case hypernova
+    case serene
+
+    public var id: String { rawValue }
+
+    var displayTitleKey: String {
+        switch self {
+        case .cosmicSovereign: return "宇宙主宰 Cosmic Sovereign"
+        case .hypernova: return "极光超新星 Hypernova"
+        case .serene: return "静谧星云 Serene"
+        }
+    }
+
+    var shortBadgeTitle: String {
+        switch self {
+        case .cosmicSovereign: return "COSMIC SOVEREIGN · 65K GPU"
+        case .hypernova: return "METAL AURORA"
+        case .serene: return "METAL SERENE"
+        }
+    }
+
+    var motionIntensity: Float {
+        switch self {
+        case .cosmicSovereign: return 1.0
+        case .hypernova: return 1.0
+        case .serene: return 0.48
+        }
+    }
 }
 
 private struct CNVisualSkinEnvironmentKey: EnvironmentKey {
-    static let defaultValue: CNVisualSkin = .classic
+    static let defaultValue: CNVisualSkin = .aurora
+}
+
+private struct CNAuroraMotionTierEnvironmentKey: EnvironmentKey {
+    static let defaultValue: AuroraMotionTier = .cosmicSovereign
+}
+
+private struct CNKunpengRoamModeEnvironmentKey: EnvironmentKey {
+    static let defaultValue: KunpengRoamMode = .always
 }
 
 extension EnvironmentValues {
@@ -20,9 +97,19 @@ extension EnvironmentValues {
         get { self[CNVisualSkinEnvironmentKey.self] }
         set { self[CNVisualSkinEnvironmentKey.self] = newValue }
     }
+
+    var cnAuroraMotionTier: AuroraMotionTier {
+        get { self[CNAuroraMotionTierEnvironmentKey.self] }
+        set { self[CNAuroraMotionTierEnvironmentKey.self] = newValue }
+    }
+
+    var cnKunpengRoamMode: KunpengRoamMode {
+        get { self[CNKunpengRoamModeEnvironmentKey.self] }
+        set { self[CNKunpengRoamModeEnvironmentKey.self] = newValue }
+    }
 }
 
-/// CleanNest v0.21.0 dual-skin surface system three-layer Z-axis token catalog (L0 / L1 / L2).
+/// CleanNest v0.22.0 dual-skin surface system three-layer Z-axis token catalog (L0 / L1 / L2).
 /// Supports orthogonal `CNVisualSkin` (`.classic` high-contrast flat vs `.aurora` optical glass)
 /// across Light, Dark, and System appearance modes.
 enum CNSurfaceLevel {
@@ -41,65 +128,110 @@ enum CNSurfaceTokens {
         max(6, outer - padding)
     }
 
-    // MARK: - Obsidian Night Aurora Multi-Spectral Optical Palette
+    // MARK: - Cosmic Sovereign warm remap for legacy cool aurora tokens
+    // While `.cosmic` is the active skin (`CNThemeSkinContext`), every cool aurora stop below resolves
+    // to the warm copper / amber / champagne family so no glacial cyan leaks into the warm-obsidian skin.
+    static func cosmicWarmAmber(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? cosmicAmberGold : Color(red: 0.627, green: 0.400, blue: 0.227) // #DFA87F / #A0663A
+    }
+
+    static func cosmicWarmChampagne(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? cosmicChampagne : Color(red: 0.584, green: 0.420, blue: 0.239) // #F4DCBC / #956B3D
+    }
+
+    static func cosmicWarmCopper(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? cosmicCopperGlow : Color(red: 0.533, green: 0.329, blue: 0.184) // #B87D52 / #88542F
+    }
+
+    /// Resolves AppKit window / panel / popover appearance (`cosmic` is always deep-space dark).
+    static func resolvedNSAppearance(for preference: AppAppearancePreference, skin: CNVisualSkin) -> NSAppearance? {
+        skin == .cosmic ? NSAppearance(named: .darkAqua) : preference.nsAppearance
+    }
+
+    /// Resolves SwiftUI `.preferredColorScheme` (`cosmic` is always `.dark`).
+    static func resolvedColorScheme(for preference: AppAppearancePreference, skin: CNVisualSkin) -> ColorScheme? {
+        skin == .cosmic ? .dark : preference.preferredColorScheme
+    }
+
+    /// Resolves effective ink/surface scheme inside views (`cosmic` always resolves to `.dark`).
+    static func resolvedEffectiveColorScheme(_ colorScheme: ColorScheme, skin: CNVisualSkin) -> ColorScheme {
+        skin == .cosmic ? .dark : colorScheme
+    }
+
+    // MARK: - Obsidian Night Aurora Hypernova Quad-Spectral Optical Palette
+    // Every stop stays strictly outside the HSV purple zone H in [260°, 310°] with S > 0.55.
     static func auroraEmerald(for scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.176, green: 0.831, blue: 0.749) // #2DD4BF Emerald Aurora Teal
-            : Color(red: 0.149, green: 0.561, blue: 0.533) // #268F88 Celadon Glaze
+        if CNThemeSkinContext.isCosmic { return cosmicWarmChampagne(for: scheme) }
+        return scheme == .dark
+            ? Color(red: 0.000, green: 0.961, blue: 0.831) // #00F5D4 Emerald Aurora Teal
+            : Color(red: 0.059, green: 0.616, blue: 0.549) // #0F9D8C Clear Celadon Prism
     }
 
     static func auroraIce(for scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.220, green: 0.741, blue: 0.973) // #38BDF8 Ice Aurora Blue
-            : Color(red: 0.180, green: 0.541, blue: 0.788) // #2E8AC9 Clear Sky Glaze
+        if CNThemeSkinContext.isCosmic { return cosmicWarmAmber(for: scheme) }
+        return scheme == .dark
+            ? Color(red: 0.000, green: 0.733, blue: 0.976) // #00BBF9 Electric Ice Blue
+            : Color(red: 0.055, green: 0.525, blue: 0.780) // #0E86C7 Luminous Sky Prism
     }
 
     static func auroraIndigo(for scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.506, green: 0.549, blue: 0.973) // #818CF8 Nebula Indigo
-            : Color(red: 0.451, green: 0.431, blue: 0.824) // #736ED2 Soft Pearl Indigo
+        if CNThemeSkinContext.isCosmic { return cosmicWarmCopper(for: scheme) }
+        return scheme == .dark
+            ? Color(red: 0.357, green: 0.424, blue: 1.000) // #5B6CFF Deep Space Nebula Indigo (H=233°)
+            : Color(red: 0.294, green: 0.361, blue: 0.839) // #4B5CD6 Clear Pearl Indigo (H=233°)
     }
 
     static func auroraViolet(for scheme: ColorScheme) -> Color {
+        if CNThemeSkinContext.isCosmic { return cosmicWarmCopper(for: scheme) }
+        // Safely anchored in luminous nebula indigo-blue (H=236°) so no gradient interpolates into muddy purple.
+        return scheme == .dark
+            ? Color(red: 0.420, green: 0.482, blue: 1.000) // #6B7BFF Luminous Nebula Glow
+            : Color(red: 0.349, green: 0.412, blue: 0.855) // #5969DA Soft Pearl Indigo
+    }
+
+    static func auroraAmber(for scheme: ColorScheme) -> Color {
         scheme == .dark
-            ? Color(red: 0.655, green: 0.545, blue: 0.980) // #A78BFA Nebula Violet
-            : Color(red: 0.557, green: 0.478, blue: 0.839) // #8E7AD6 Pearl Lavender
+            ? Color(red: 0.961, green: 0.620, blue: 0.043) // #F59E0B Molten Amber Gold
+            : Color(red: 0.851, green: 0.467, blue: 0.024) // #D97706 Warm Nacre Gold
     }
 
     static func auroraRose(for scheme: ColorScheme) -> Color {
         scheme == .dark
-            ? Color(red: 0.957, green: 0.447, blue: 0.714) // #F472B6 Twilight Rose Glint
-            : Color(red: 0.784, green: 0.447, blue: 0.604) // #C8729A Warm Pearl Rose
+            ? Color(red: 0.957, green: 0.247, blue: 0.369) // #F43F5E Aurora Rose (H=350°)
+            : Color(red: 0.839, green: 0.271, blue: 0.420) // #D6456B Pearl Rose Prism (H=344°)
     }
 
     static func accent(for scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.376, green: 0.788, blue: 0.980) // #60C9FA Luminous Aurora Cyan-Blue
-            : Color(red: 0.165, green: 0.545, blue: 0.667) // #2A8BAA Deep Celadon Blue
+        if CNThemeSkinContext.isCosmic { return cosmicWarmAmber(for: scheme) }
+        return scheme == .dark
+            ? Color(red: 0.000, green: 0.800, blue: 0.980) // #00CCFA Hypernova Aurora Cyan-Blue
+            : Color(red: 0.055, green: 0.533, blue: 0.722) // #0E88B8 Deep Celadon-Sky
     }
 
     static func scanHighlight(for scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.569, green: 0.933, blue: 0.953) // #91EEF3 Crystal Aurora Mint-Cyan
-            : Color(red: 0.231, green: 0.690, blue: 0.898) // #3BB0E5 Clear Sky Highlight
+        if CNThemeSkinContext.isCosmic { return cosmicWarmChampagne(for: scheme) }
+        return scheme == .dark
+            ? Color(red: 0.451, green: 0.984, blue: 0.925) // #73FBEC Crystal Plasma Mint-Cyan
+            : Color(red: 0.118, green: 0.686, blue: 0.902) // #1EAFE6 Clear Sky Highlight
     }
 
     static func auroraStops(for scheme: ColorScheme) -> [Color] {
         [
             auroraEmerald(for: scheme),
             auroraIce(for: scheme),
-            auroraIndigo(for: scheme),
-            auroraViolet(for: scheme)
+            auroraIndigo(for: scheme)
         ]
     }
 
+    /// Full quad-spectral stops routed through warm white/amber so adjacent stops never cross the HSV purple band.
     static func auroraFullStops(for scheme: ColorScheme) -> [Color] {
         [
             auroraEmerald(for: scheme),
             auroraIce(for: scheme),
             auroraIndigo(for: scheme),
-            auroraViolet(for: scheme),
-            auroraRose(for: scheme).opacity(scheme == .dark ? 0.85 : 0.72)
+            auroraIce(for: scheme),
+            auroraAmber(for: scheme),
+            auroraRose(for: scheme).opacity(scheme == .dark ? 0.90 : 0.78)
         ]
     }
 
@@ -198,19 +330,22 @@ enum CNSurfaceTokens {
     }
 
     static func classicPrimaryAccent(for scheme: ColorScheme) -> Color {
-        scheme == .dark
+        if CNThemeSkinContext.isCosmic { return cosmicWarmAmber(for: scheme) }
+        return scheme == .dark
             ? Color(red: 0.0549, green: 0.6471, blue: 0.9137) // #0EA5E9 Crisp Cyan-Blue
             : Color(red: 0.0078, green: 0.5176, blue: 0.7804) // #0284C7 Deep Professional Blue
     }
 
     static func classicPrimaryAccentHover(for scheme: ColorScheme) -> Color {
-        scheme == .dark
+        if CNThemeSkinContext.isCosmic { return cosmicWarmAmber(for: scheme) }
+        return scheme == .dark
             ? Color(red: 0.2196, green: 0.7412, blue: 0.9725) // #38BDF8
             : Color(red: 0.0118, green: 0.4118, blue: 0.6314) // #0369A1
     }
 
     static func classicPrimaryAccentPressed(for scheme: ColorScheme) -> Color {
-        scheme == .dark
+        if CNThemeSkinContext.isCosmic { return cosmicWarmAmber(for: scheme) }
+        return scheme == .dark
             ? Color(red: 0.0078, green: 0.5176, blue: 0.7804) // #0284C7
             : Color(red: 0.0275, green: 0.3490, blue: 0.5216) // #075985
     }
@@ -232,20 +367,36 @@ enum CNSurfaceTokens {
         }
     }
 
+    // MARK: - Cosmic Sovereign warm-obsidian & amber-gold tokens
+    static let cosmicObsidianGlass = Color(red: 10.0 / 255.0, green: 8.0 / 255.0, blue: 6.0 / 255.0)
+    static let cosmicAmberGold = Color(red: 223.0 / 255.0, green: 168.0 / 255.0, blue: 127.0 / 255.0)   // #DFA87F
+    static let cosmicChampagne = Color(red: 244.0 / 255.0, green: 220.0 / 255.0, blue: 188.0 / 255.0)   // #F4DCBC
+    static let cosmicCopperGlow = Color(red: 184.0 / 255.0, green: 125.0 / 255.0, blue: 82.0 / 255.0)   // #B87D52
+    static let cosmicPrimaryInk = Color(red: 243.0 / 255.0, green: 237.0 / 255.0, blue: 228.0 / 255.0)  // #F3EDE4
+    static let cosmicSecondaryInk = Color(red: 201.0 / 255.0, green: 191.0 / 255.0, blue: 178.0 / 255.0) // #C9BFB2
+    static let cosmicCopperHairline = cosmicAmberGold.opacity(0.24)
+
     static func resolvedSceneBase(for scheme: ColorScheme, skin: CNVisualSkin) -> Color {
-        skin == .classic ? classicCanvas(for: scheme) : sceneBase(for: scheme)
+        switch skin {
+        case .classic:
+            return classicCanvas(for: scheme)
+        case .aurora:
+            return sceneBase(for: scheme)
+        case .cosmic:
+            return Color.black // #000000 OLED deep space (the Cosmic scene is always dark)
+        }
     }
 
-    // MARK: - L0 Scene Backdrop Colors (Pure Obsidian #06070B/#08090D & Warm Porcelain #F8F6F1)
+    // MARK: - L0 Scene Backdrop Colors (Pure Obsidian #05060A & Warm Porcelain #F6F4EE)
     static func sceneBase(for scheme: ColorScheme) -> Color {
         scheme == .dark
-            ? Color(red: 0.0235, green: 0.0275, blue: 0.0431) // #06070B Pure Obsidian
-            : Color(red: 0.9725, green: 0.9647, blue: 0.9451) // #F8F6F1 Warm Porcelain White
+            ? Color(red: 0.0196, green: 0.0235, blue: 0.0392) // #05060A Pure Obsidian Deep Space
+            : Color(red: 0.9647, green: 0.9569, blue: 0.9333) // #F6F4EE Warm Porcelain White
     }
 
     static func sceneRadialLift(for scheme: ColorScheme) -> Color {
         scheme == .dark
-            ? Color(red: 0.0314, green: 0.0353, blue: 0.0510) // #08090D Deep Obsidian Zenith
+            ? Color(red: 0.0314, green: 0.0392, blue: 0.0627) // #080A10 Deep Obsidian Zenith
             : Color(red: 0.9922, green: 0.9882, blue: 0.9765) // #FDFCF9 Porcelain Glow
     }
 
@@ -358,8 +509,8 @@ enum CNSurfaceTokens {
                 : Color(red: 0.12, green: 0.13, blue: 0.16).opacity(0.84)
         }
         return scheme == .dark
-            ? Color.white.opacity(0.64)
-            : Color(red: 0.18, green: 0.19, blue: 0.22).opacity(0.66)
+            ? Color.white.opacity(0.74)
+            : Color(red: 0.15, green: 0.16, blue: 0.20).opacity(0.74)
     }
 }
 
@@ -367,6 +518,7 @@ enum CNSurfaceTokens {
 /// elevation shadow, and full Reduce Transparency + Increase Contrast accessibility support.
 struct CNGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     @Environment(\.cnVisualSkin) private var visualSkin
+    @Environment(\.cnAuroraMotionTier) private var motionTier
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var envReduceTransparency
     @Environment(\.colorSchemeContrast) private var envColorSchemeContrast
@@ -376,6 +528,7 @@ struct CNGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     let shape: S
     var showsStroke: Bool = true
     var showsShadow: Bool = true
+    var showsStarshipReticles: Bool = false
 
     private var reduceTransparency: Bool {
         surfaceState?.syntheticReduceTransparency ?? envReduceTransparency
@@ -419,31 +572,42 @@ struct CNGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
             let shadow = CNSurfaceTokens.liftShadow(level: level, scheme: colorScheme)
             content
                 .background {
-                    ZStack {
-                        if !reduceTransparency {
-                            materialLayer
-                                .clipShape(shape)
-                        }
-                        fillLayer
-                    }
-                    .shadow(
-                        color: showsShadow && !reduceTransparency ? shadow.color : .clear,
-                        radius: shadow.radius,
-                        x: 0,
-                        y: shadow.y
-                    )
+                    // Pure GPU-composited optical glass fill without full-window NSVisualEffectView
+                    // CABackdropLayer re-sampling overhead over live 60/120fps Metal aurora backdrops.
+                    fillLayer
+                        .shadow(
+                            color: showsShadow && !reduceTransparency ? shadow.color : .clear,
+                            radius: shadow.radius,
+                            x: 0,
+                            y: shadow.y
+                        )
                 }
                 .overlay {
                     if showsStroke {
-                        shape
-                            .strokeBorder(
-                                CNSurfaceTokens.glassStroke(
-                                    level: level,
-                                    scheme: colorScheme,
-                                    increasedContrast: increasedContrast
-                                ),
-                                lineWidth: increasedContrast ? 1.4 : 1.0
-                            )
+                        if visualSkin == .cosmic && !increasedContrast {
+                            shape.strokeBorder(CNSurfaceTokens.cosmicCopperHairline, lineWidth: 0.5)
+                        } else {
+                            shape
+                                .strokeBorder(
+                                    CNSurfaceTokens.glassStroke(
+                                        level: level,
+                                        scheme: colorScheme,
+                                        increasedContrast: increasedContrast
+                                    ),
+                                    lineWidth: increasedContrast ? 1.4 : 1.0
+                                )
+                        }
+                    }
+                }
+                .overlay {
+                    if showsStarshipReticles && visualSkin == .cosmic {
+                        CNStarshipCornerReticles(
+                            colorScheme: colorScheme,
+                            armLength: 8.5,
+                            inset: 4.5,
+                            lineWidth: 0.72
+                        )
+                        .allowsHitTesting(false)
                     }
                 }
         }
@@ -482,6 +646,10 @@ struct CNGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
                         : Color(red: 0.992, green: 0.988, blue: 0.980))
             )
         } else {
+            if visualSkin == .cosmic {
+                // Warm-obsidian glass rgba(10, 8, 6, 0.68) for every Cosmic surface level / appearance.
+                shape.fill(CNSurfaceTokens.cosmicObsidianGlass.opacity(increasedContrast ? 0.92 : (level == .l2Floating ? 0.80 : 0.68)))
+            } else {
             switch (level, colorScheme) {
             case (.l2Floating, .dark):
                 shape.fill(
@@ -498,30 +666,43 @@ struct CNGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
             case (.l2Floating, .light):
                 shape.fill(Color.white.opacity(increasedContrast ? 0.96 : 0.86))
             case (.l1Stage, .dark):
+                let isCosmic = (visualSkin == .cosmic)
                 shape.fill(
                     LinearGradient(
-                        colors: [
-                            Color(red: 0.052, green: 0.058, blue: 0.082).opacity(increasedContrast ? 0.92 : 0.82),
-                            Color(red: 0.035, green: 0.040, blue: 0.058).opacity(increasedContrast ? 0.95 : 0.86)
-                        ],
+                        colors: isCosmic
+                            ? [
+                                Color(red: 0.024, green: 0.034, blue: 0.066).opacity(increasedContrast ? 0.96 : 0.90),
+                                Color(red: 0.012, green: 0.018, blue: 0.038).opacity(increasedContrast ? 0.98 : 0.94)
+                            ]
+                            : [
+                                Color(red: 0.052, green: 0.058, blue: 0.082).opacity(increasedContrast ? 0.92 : 0.82),
+                                Color(red: 0.035, green: 0.040, blue: 0.058).opacity(increasedContrast ? 0.95 : 0.86)
+                            ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
-                .overlay(shape.fill(Color.white.opacity(0.03)))
+                .overlay(shape.fill(Color.white.opacity(isCosmic ? 0.022 : 0.03)))
             case (.l1Stage, .light):
+                let isCosmic = (visualSkin == .cosmic)
                 shape.fill(
                     LinearGradient(
-                        colors: [
-                            Color.white.opacity(increasedContrast ? 0.94 : 0.80),
-                            Color(red: 0.988, green: 0.984, blue: 0.974).opacity(increasedContrast ? 0.90 : 0.72)
-                        ],
+                        colors: isCosmic
+                            ? [
+                                Color.white.opacity(increasedContrast ? 0.96 : 0.90),
+                                Color(red: 0.978, green: 0.974, blue: 0.962).opacity(increasedContrast ? 0.94 : 0.85)
+                            ]
+                            : [
+                                Color.white.opacity(increasedContrast ? 0.94 : 0.80),
+                                Color(red: 0.988, green: 0.984, blue: 0.974).opacity(increasedContrast ? 0.90 : 0.72)
+                            ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
             default:
                 shape.fill(Color.clear)
+            }
             }
         }
     }
@@ -531,8 +712,8 @@ struct CNGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
 /// beneath fixed top sub-tab bars / chrome and well above `FloatingPillNav`.
 struct CNFloatingNavScrollMaskModifier: ViewModifier {
     var topFadeHeight: CGFloat = 14
-    var clearZoneHeight: CGFloat = 84
-    var fadeHeight: CGFloat = 54
+    var clearZoneHeight: CGFloat = 76
+    var fadeHeight: CGFloat = 46
 
     func body(content: Content) -> some View {
         content.mask {
@@ -553,8 +734,9 @@ struct CNFloatingNavScrollMaskModifier: ViewModifier {
                 LinearGradient(
                     stops: [
                         .init(color: .black, location: 0.0),
-                        .init(color: .black.opacity(0.62), location: 0.36),
-                        .init(color: .black.opacity(0.16), location: 0.74),
+                        .init(color: .black.opacity(0.54), location: 0.28),
+                        .init(color: .black.opacity(0.14), location: 0.58),
+                        .init(color: .black.opacity(0.02), location: 0.80),
                         .init(color: .clear, location: 1.0)
                     ],
                     startPoint: .top,
@@ -568,7 +750,87 @@ struct CNFloatingNavScrollMaskModifier: ViewModifier {
     }
 }
 
+/// Liquid Glass optical lens, scoped per skin:
+/// - free default `.aurora`: the original Aurora Hypernova `liquidGlassLensAurora` layer effect (parabolic bezel
+///   refraction + micro RGB prism rim), unless Reduce Transparency is on or the shader library is missing;
+/// - `.cosmic`: pass-through (warm-obsidian UI must never show green / purple chromatic fringes);
+/// - `.classic`: pass-through (zero Metal).
+struct CNLiquidGlassLensModifier: ViewModifier {
+    @Environment(\.cnVisualSkin) private var visualSkin
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var envReduceTransparency
+    @Environment(SurfaceInteractionState.self) private var surfaceState: SurfaceInteractionState?
+
+    let cornerRadius: CGFloat
+    var isCapsule: Bool = false
+    var intensity: Float = 1.0
+    var lightDirection: CGPoint = CGPoint(x: -0.45, y: -0.85)
+
+    private var reduceTransparency: Bool {
+        surfaceState?.syntheticReduceTransparency ?? envReduceTransparency
+    }
+
+    /// Only the free default `.aurora` skin refracts; `.cosmic` and `.classic` always pass through
+    /// without evaluating `shaderAvailable` (preserving Classic's zero-Metal guarantee).
+    static func appliesRefraction(
+        skin: CNVisualSkin,
+        reduceTransparency: Bool,
+        shaderAvailable: @autoclosure () -> Bool
+    ) -> Bool {
+        skin == .aurora && !reduceTransparency && shaderAvailable()
+    }
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if visualSkin == .aurora, !reduceTransparency,
+           Self.appliesRefraction(
+               skin: visualSkin,
+               reduceTransparency: reduceTransparency,
+               shaderAvailable: CNMetalShaderCatalog.swiftUIShaderLibrary != nil
+           ),
+           let library = CNMetalShaderCatalog.swiftUIShaderLibrary {
+            let darkFlag: Float = (colorScheme == .dark) ? 1.0 : 0.0
+            let lightX = Float(lightDirection.x)
+            let lightY = Float(lightDirection.y)
+            let requestedRadius = Float(cornerRadius)
+            let useCapsule = isCapsule
+            let clampedIntensity = intensity
+
+            content.visualEffect { effect, proxy in
+                let sz = proxy.size
+                let resolvedR: Float = useCapsule ? Float(min(sz.width, sz.height) * 0.5) : requestedRadius
+                let shader = ShaderFunction(library: library, name: "liquidGlassLensAurora")(
+                    .float2(Float(sz.width), Float(sz.height)),
+                    .float(resolvedR),
+                    .float2(lightX, lightY),
+                    .float(clampedIntensity),
+                    .float(darkFlag)
+                )
+                return effect.layerEffect(shader, maxSampleOffset: CGSize(width: 4, height: 4))
+            }
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
+    func cnLiquidGlassLens(
+        cornerRadius: CGFloat = CNSurfaceTokens.cardRadius,
+        isCapsule: Bool = false,
+        intensity: Float = 1.0,
+        lightDirection: CGPoint = CGPoint(x: -0.45, y: -0.85)
+    ) -> some View {
+        modifier(
+            CNLiquidGlassLensModifier(
+                cornerRadius: cornerRadius,
+                isCapsule: isCapsule,
+                intensity: intensity,
+                lightDirection: lightDirection
+            )
+        )
+    }
+
     func cnGlassSurface(
         _ level: CNSurfaceLevel,
         cornerRadius: CGFloat = CNSurfaceTokens.cardRadius,
@@ -580,7 +842,8 @@ extension View {
                 level: level,
                 shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
                 showsStroke: showsStroke,
-                showsShadow: showsShadow
+                showsShadow: showsShadow,
+                showsStarshipReticles: (level == .l1Stage)
             )
         )
     }
@@ -612,8 +875,8 @@ extension View {
     /// Smoothly fades scrolling viewports below top chrome/sub-tabs and above `FloatingPillNav`.
     func cnFloatingNavScrollMask(
         topFadeHeight: CGFloat = 14,
-        clearZoneHeight: CGFloat = 78,
-        fadeHeight: CGFloat = 54
+        clearZoneHeight: CGFloat = 76,
+        fadeHeight: CGFloat = 46
     ) -> some View {
         modifier(
             CNFloatingNavScrollMaskModifier(
@@ -622,5 +885,20 @@ extension View {
                 fadeHeight: fadeHeight
             )
         )
+    }
+}
+
+/// Precision 4-corner L-shaped starship HUD reticle brackets (kept as an inert, layout-neutral type
+/// so existing call sites stay source-stable under warm-obsidian minimal glass).
+struct CNStarshipCornerReticles: View {
+    let colorScheme: ColorScheme
+    var armLength: CGFloat = 9
+    var inset: CGFloat = 4
+    var lineWidth: CGFloat = 1.15
+
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

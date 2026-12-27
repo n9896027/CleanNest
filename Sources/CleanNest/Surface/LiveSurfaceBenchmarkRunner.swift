@@ -28,6 +28,7 @@ enum LiveSurfaceBenchmarkRunner {
         let durationSeconds: Double
         let metalDeviceInitialized: Bool
         let metalShaderLoaded: Bool
+        let videoDecoderInitialized: Bool
         let startRenderedFrames: Int
         let endRenderedFrames: Int
         let renderedFrameDelta: Int
@@ -45,6 +46,16 @@ enum LiveSurfaceBenchmarkRunner {
         let lastFrameNonBlank: Bool?
         let nonDarkPixelRatio: Double?
         let meanLuminance: Double?
+        /// `gpuProbe` = 64x40 GPU downsample of the real CAMetalLayer drawable; `layerRender` = CALayer.render(in:).
+        let frameAuditSource: String?
+        let everInitializedVideoDecoder: Bool
+        let activeVideoDecoderCount: Int
+        /// Live 10-bit YUV frames bound through CVMetalTextureCache inside the sampling window.
+        let liveYUVBindCount: Int
+        let liveYUVBindCountTotal: Int
+        /// Distinct consecutive 1 Hz GPU probe hashes inside the sampling window.
+        let uniqueFrameHashChanges: Int
+        let latchedSourceMode: String
     }
 
     private static let canvasSize = CGSize(width: 1280, height: 800)
@@ -62,6 +73,22 @@ enum LiveSurfaceBenchmarkRunner {
         return parsed
     }
 
+    nonisolated static func requestedMotionTier(default defaultTier: AuroraMotionTier = .cosmicSovereign) -> AuroraMotionTier {
+        guard let raw = argumentValue(flag: "--benchmark-motion-tier")?.lowercased() else {
+            return defaultTier
+        }
+        switch raw {
+        case "cosmicsovereign", "cosmic_sovereign", "cosmic-sovereign", "cosmic":
+            return .cosmicSovereign
+        case "hypernova":
+            return .hypernova
+        case "serene":
+            return .serene
+        default:
+            return AuroraMotionTier(rawValue: raw) ?? defaultTier
+        }
+    }
+
     nonisolated static func requestedOutputPath() -> URL? {
         argumentValue(flag: "--benchmark-output").map { URL(fileURLWithPath: $0).standardizedFileURL }
     }
@@ -76,6 +103,8 @@ enum LiveSurfaceBenchmarkRunner {
 
     static func runIfRequested() {
         guard let mode = requestedMode() else { return }
+        // Benchmark mode reads the real drawable back once per second (64x40 GPU downsample).
+        CosmicAerialDiagnostics.isProbeEnabled = true
         let outputURL = requestedOutputPath()
         let seconds = requestedDurationSeconds()
         Task { @MainActor in
@@ -106,6 +135,7 @@ enum LiveSurfaceBenchmarkRunner {
             defaultSkin = .aurora
         }
         let targetSkin = requestedSkin(default: defaultSkin)
+        let targetTier = requestedMotionTier(default: .cosmicSovereign)
 
         let demoStore = AppStore(
             settings: EphemeralSnapshotDefaults(),
@@ -114,10 +144,12 @@ enum LiveSurfaceBenchmarkRunner {
         )
         demoStore.appearancePreference = .dark
         demoStore.selection = .overview
+        demoStore.auroraMotionTier = targetTier
         demoStore.forcedVisualSkinOverride = (mode == .auroraTryOnExitToClassic) ? nil : targetSkin
 
         let gate = LiveSurfaceGate(resignGraceDuration: 2.0, observeSystem: false)
-        let surfaceState = SurfaceInteractionState()
+        gate.auroraMotionTier = targetTier
+        let surfaceState: SurfaceInteractionState = SurfaceInteractionState()
         surfaceState.healthCoreEngine = .metal
         surfaceState.syntheticTime = nil
 
@@ -273,10 +305,13 @@ enum LiveSurfaceBenchmarkRunner {
             )
 
         case .mtkviewLive:
-            demoStore.forcedVisualSkinOverride = .aurora
+            let liveSkin: CNVisualSkin = (targetSkin == .classic) ? .cosmic : targetSkin
+            demoStore.forcedVisualSkinOverride = liveSkin
             let rootView = RootView()
                 .environmentObject(demoStore)
-                .environment(\.cnVisualSkin, .aurora)
+                .environment(\.cnVisualSkin, liveSkin)
+                .environment(\.cnAuroraMotionTier, targetTier)
+                .environment(\.cnKunpengRoamMode, .always)
                 .environment(gate)
                 .environment(surfaceState)
                 .frame(width: canvasSize.width, height: canvasSize.height)
@@ -293,7 +328,7 @@ enum LiveSurfaceBenchmarkRunner {
             demoStore.shutdownForTermination()
             return makeReport(
                 mode: mode,
-                visualSkin: .aurora,
+                visualSkin: liveSkin,
                 durationSeconds: durationSeconds,
                 sample: sample,
                 preExitRenderedFrames: nil,
@@ -304,16 +339,19 @@ enum LiveSurfaceBenchmarkRunner {
             )
 
         case .mtkviewFrozen:
-            demoStore.forcedVisualSkinOverride = .aurora
+            let frozenSkin: CNVisualSkin = (targetSkin == .classic) ? .cosmic : targetSkin
+            demoStore.forcedVisualSkinOverride = frozenSkin
             let rootView = RootView()
                 .environmentObject(demoStore)
-                .environment(\.cnVisualSkin, .aurora)
+                .environment(\.cnVisualSkin, frozenSkin)
+                .environment(\.cnAuroraMotionTier, targetTier)
+                .environment(\.cnKunpengRoamMode, .always)
                 .environment(gate)
                 .environment(surfaceState)
                 .frame(width: canvasSize.width, height: canvasSize.height)
             let (win, host) = makeOffscreenWindow(rootView: rootView, dark: true, size: canvasSize)
 
-            // Warm up live rendering first so CAMetalLayer holds a real rendered aurora frame.
+            // Warm up live rendering first so CAMetalLayer holds a real rendered frame.
             gate.apply(inputs: activeLiveInputs(appActive: true))
             await settle(host: host, milliseconds: 1500)
             let preFreezeFrames = CNMetalShaderCatalog.renderedFrameCount
@@ -325,8 +363,9 @@ enum LiveSurfaceBenchmarkRunner {
             let frozeAfterGrace = !gate.isLive && !gate.isInResignGracePeriod && gate.mode == .frozen
             let resignGraceVerified = preFreezeFrames > 0 && enteredGrace && frozeAfterGrace
 
-            // Allow one brief settle tick after entering frozen state before sampling 60s.
-            try? await Task.sleep(for: .milliseconds(500))
+            // Allow the 3.0 s deep-freeze latch timer to fire before sampling 60 s so the entire window
+            // measures the slimmed post-freeze state (`activeVideoDecoderCount == 0`, latched 1280x800 BGRA).
+            try? await Task.sleep(for: .milliseconds(3400))
 
             emitWindowStart(mode: mode)
             let sample = await sampleLoop(durationSeconds: durationSeconds)
@@ -337,7 +376,7 @@ enum LiveSurfaceBenchmarkRunner {
             demoStore.shutdownForTermination()
             return makeReport(
                 mode: mode,
-                visualSkin: .aurora,
+                visualSkin: frozenSkin,
                 durationSeconds: durationSeconds,
                 sample: sample,
                 preExitRenderedFrames: nil,
@@ -350,7 +389,8 @@ enum LiveSurfaceBenchmarkRunner {
         case .auroraTryOnExitToClassic:
             demoStore.proLicenseOverview = .unlicensed
             demoStore.forcedVisualSkinOverride = nil
-            demoStore.startAuroraPreview()
+            demoStore.selectVisualSkin(.classic)
+            demoStore.startCosmicPreview()
             let rootView = RootView()
                 .environmentObject(demoStore)
                 .environment(gate)
@@ -358,13 +398,13 @@ enum LiveSurfaceBenchmarkRunner {
                 .frame(width: canvasSize.width, height: canvasSize.height)
             let (win, host) = makeOffscreenWindow(rootView: rootView, dark: true, size: canvasSize)
 
-            // Phase 1: Live Aurora try-on warm-up, verify Metal actually rendered frames.
+            // Phase 1: Live Pro `.cosmic` try-on warm-up, verify Metal 65k Kunpeng rendered frames.
             gate.apply(inputs: activeLiveInputs(appActive: true))
             await settle(host: host, milliseconds: 1500)
             let preExitFrames = CNMetalShaderCatalog.renderedFrameCount
 
-            // Phase 2: Exit Aurora preview back to Classic while staying foreground-active.
-            demoStore.exitAuroraPreview()
+            // Phase 2: Exit `.cosmic` preview back to user's free `.classic` skin while foreground-active.
+            demoStore.exitCosmicPreview()
             gate.setClassicSkinStatic(true)
             await settle(host: host, milliseconds: 600)
 
@@ -423,6 +463,8 @@ enum LiveSurfaceBenchmarkRunner {
     }
 
     private struct SampleSummary {
+        let startDiagnostics: CosmicAerialDiagnostics.Snapshot
+        let endDiagnostics: CosmicAerialDiagnostics.Snapshot
         let startFrames: Int
         let endFrames: Int
         let avgCPU: Double
@@ -476,6 +518,7 @@ enum LiveSurfaceBenchmarkRunner {
     }
 
     private static func sampleLoop(durationSeconds: Int) async -> SampleSummary {
+        let startDiagnostics = CosmicAerialDiagnostics.snapshot
         let startFrames = CNMetalShaderCatalog.renderedFrameCount
         var cpuSamples: [Double] = []
         var memSamples: [Double] = []
@@ -502,6 +545,8 @@ enum LiveSurfaceBenchmarkRunner {
         let endMem = memSamples.last ?? 0
         let lifetimeMax = currentFootprintMiB().lifetimeMax
         return SampleSummary(
+            startDiagnostics: startDiagnostics,
+            endDiagnostics: CosmicAerialDiagnostics.snapshot,
             startFrames: startFrames,
             endFrames: endFrames,
             avgCPU: avgCPU,
@@ -526,12 +571,19 @@ enum LiveSurfaceBenchmarkRunner {
     ) -> Report {
         let delta = max(0, sample.endFrames - sample.startFrames)
         let fps = Double(delta) / Double(max(1, durationSeconds))
+        let diag = CosmicAerialDiagnostics.snapshot
+        // `.cosmic` renders into a CAMetalLayer that CALayer.render(in:) cannot capture: use the GPU probe.
+        let useProbe = (visualSkin == .cosmic) && diag.probeCount > 0
+        let auditNonBlank: Bool? = useProbe ? diag.lastFrameNonBlank : frameAudit?.nonBlank
+        let auditRatio: Double? = useProbe ? diag.nonDarkPixelRatio : frameAudit?.nonDarkPixelRatio
+        let auditLum: Double? = useProbe ? diag.meanLuminance : frameAudit?.meanLuminance
         return Report(
             mode: mode.rawValue,
             visualSkin: visualSkin.rawValue,
             durationSeconds: Double(durationSeconds),
             metalDeviceInitialized: CNMetalShaderCatalog.hasInitializedMetalDevice,
             metalShaderLoaded: CNMetalShaderCatalog.isLoadedWithoutInitializing,
+            videoDecoderInitialized: diag.everInitializedVideoDecoder,
             startRenderedFrames: sample.startFrames,
             endRenderedFrames: sample.endFrames,
             renderedFrameDelta: delta,
@@ -546,9 +598,16 @@ enum LiveSurfaceBenchmarkRunner {
             onscreenPanelCount: onscreenPanelCount,
             onscreenPanelWindowNumbers: onscreenPanelWindowNumbers,
             resignGraceVerified: resignGraceVerified,
-            lastFrameNonBlank: frameAudit?.nonBlank,
-            nonDarkPixelRatio: frameAudit.map { ($0.nonDarkPixelRatio * 10000).rounded() / 10000 },
-            meanLuminance: frameAudit.map { ($0.meanLuminance * 10000).rounded() / 10000 }
+            lastFrameNonBlank: auditNonBlank,
+            nonDarkPixelRatio: auditRatio.map { ($0 * 10000).rounded() / 10000 },
+            meanLuminance: auditLum.map { ($0 * 10000).rounded() / 10000 },
+            frameAuditSource: useProbe ? "gpuProbe" : (frameAudit == nil ? nil : "layerRender"),
+            everInitializedVideoDecoder: diag.everInitializedVideoDecoder,
+            activeVideoDecoderCount: diag.activeVideoDecoderCount,
+            liveYUVBindCount: max(0, sample.endDiagnostics.liveYUVBindCount - sample.startDiagnostics.liveYUVBindCount),
+            liveYUVBindCountTotal: diag.liveYUVBindCount,
+            uniqueFrameHashChanges: max(0, sample.endDiagnostics.uniqueFrameHashChanges - sample.startDiagnostics.uniqueFrameHashChanges),
+            latchedSourceMode: diag.latchedSourceMode
         )
     }
 
@@ -566,7 +625,7 @@ enum LiveSurfaceBenchmarkRunner {
             systemAsleep: false,
             screenAsleep: false,
             onACPower: true,
-            screenMaxFPS: 60
+            screenMaxFPS: LiveSurfaceGate.currentMaxDisplayFPS()
         )
     }
 

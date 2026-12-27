@@ -306,6 +306,22 @@ final class ProFloatingHUDController {
                 self.syncPanel(visible: shouldShow, appearance: appearance)
             }
             .store(in: &cancellables)
+
+        Publishers.CombineLatest4(
+            store.$preferredVisualSkin,
+            store.$isCosmicPreviewActive,
+            store.$proLicenseOverview,
+            store.$forcedVisualSkinOverride
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self, weak store] _, _, _, _ in
+            guard let self, let store, let panel = self.panel else { return }
+            panel.appearance = CNSurfaceTokens.resolvedNSAppearance(
+                for: store.appearancePreference,
+                skin: store.effectiveVisualSkin
+            )
+        }
+        .store(in: &cancellables)
     }
 
     func disconnect() {
@@ -340,7 +356,7 @@ final class ProFloatingHUDController {
         }
 
         if let existing = panel {
-            existing.appearance = appearance.nsAppearance
+            existing.appearance = CNSurfaceTokens.resolvedNSAppearance(for: appearance, skin: store.effectiveVisualSkin)
             updatePanelSizeIfNeeded(forceShrink: false)
             existing.orderFrontRegardless()
             return
@@ -395,7 +411,7 @@ final class ProFloatingHUDController {
         created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         created.isMovableByWindowBackground = false
         created.hidesOnDeactivate = false
-        created.appearance = appearance.nsAppearance
+        created.appearance = CNSurfaceTokens.resolvedNSAppearance(for: appearance, skin: store.effectiveVisualSkin)
         created.resolveVisibleFrames = {
             NSScreen.screens.map(\.visibleFrame)
         }
@@ -636,7 +652,10 @@ private struct ProFloatingCapsuleSkinHost: View {
             onClose: onClose
         )
         .environment(\.cnVisualSkin, store.effectiveVisualSkin)
-        .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+        .tint(store.effectiveVisualSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold : nil)
+        .preferredColorScheme(CNSurfaceTokens.resolvedColorScheme(for: store.appearancePreference, skin: store.effectiveVisualSkin))
+        // Re-identify the NSPanel root on skin change so every cached token re-resolves instantly.
+        .id(store.effectiveVisualSkin)
     }
 }
 
@@ -657,14 +676,15 @@ private struct ProFloatingCapsuleHUDView: View {
     var body: some View {
         let snapshot = overrideSnapshot ?? model.value
         let alarm = snapshot.mode.alarm
-        let isDark = colorScheme == .dark
+        let effectiveScheme = CNSurfaceTokens.resolvedEffectiveColorScheme(colorScheme, skin: visualSkin)
+        let isDark = effectiveScheme == .dark
         let hovered = isHovered || forceHoverPreview
         let statusAccent: Color = alarm
             ? CNTheme.warning
-            : CNSurfaceTokens.auroraEmerald(for: colorScheme)
-        let primaryInk = CNSurfaceTokens.primaryInk(for: colorScheme)
-        let secondaryInk = CNSurfaceTokens.secondaryInk(for: colorScheme)
-        let microInk = CNSurfaceTokens.microLabelColor(for: colorScheme)
+            : CNSurfaceTokens.auroraEmerald(for: effectiveScheme)
+        let primaryInk = CNSurfaceTokens.primaryInk(for: effectiveScheme)
+        let secondaryInk = CNSurfaceTokens.secondaryInk(for: effectiveScheme)
+        let microInk = CNSurfaceTokens.microLabelColor(for: effectiveScheme)
 
         HStack(spacing: 10) {
             // Subtle tactile drag handle glyph + aurora spectral live beacon
@@ -720,21 +740,21 @@ private struct ProFloatingCapsuleHUDView: View {
                         value: snapshot.watts,
                         tint: alarm
                             ? CNTheme.warning
-                            : CNSurfaceTokens.auroraEmerald(for: colorScheme),
+                            : CNSurfaceTokens.auroraEmerald(for: effectiveScheme),
                         microInk: microInk
                     )
                     dividerBar(isDark: isDark)
                     metricChip(
                         labelKey: snapshot.label,
                         value: snapshot.secondary,
-                        tint: CNSurfaceTokens.auroraIce(for: colorScheme),
+                        tint: CNSurfaceTokens.auroraIce(for: effectiveScheme),
                         microInk: microInk
                     )
                     dividerBar(isDark: isDark)
                     metricChip(
                         labelKey: "模型",
                         value: "\(snapshot.count)",
-                        tint: CNSurfaceTokens.auroraIndigo(for: colorScheme),
+                        tint: CNSurfaceTokens.auroraIndigo(for: effectiveScheme),
                         microInk: microInk
                     )
                     dividerBar(isDark: isDark)
@@ -742,7 +762,7 @@ private struct ProFloatingCapsuleHUDView: View {
                     HStack(spacing: 5) {
                         Image(systemName: alarm ? "exclamationmark.triangle.fill" : (snapshot.mode == .escort ? "bolt.shield.fill" : "shield"))
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(alarm ? CNTheme.warning : CNSurfaceTokens.auroraIce(for: colorScheme))
+                            .foregroundStyle(alarm ? CNTheme.warning : CNSurfaceTokens.auroraIce(for: effectiveScheme))
                             .fixedSize()
                         VStack(alignment: .leading, spacing: 0.5) {
                             Text(snapshot.title)
@@ -788,15 +808,15 @@ private struct ProFloatingCapsuleHUDView: View {
                                 ? Color(red: 0.090, green: 0.102, blue: 0.140).opacity(0.965)
                                 : Color.white.opacity(0.97)
                         )
-                } else if isDark {
+                } else if visualSkin == .cosmic {
                     Capsule()
                         .fill(
                             LinearGradient(
                                 colors: reduceTransparency
-                                    ? [Color(red: 0.042, green: 0.048, blue: 0.070), Color(red: 0.025, green: 0.029, blue: 0.046)]
+                                    ? [Color(red: 0.062, green: 0.048, blue: 0.036), CNSurfaceTokens.cosmicObsidianGlass]
                                     : [
-                                        Color(red: 0.048, green: 0.055, blue: 0.082).opacity(0.93),
-                                        Color(red: 0.027, green: 0.032, blue: 0.051).opacity(0.96)
+                                        Color(red: 0.072, green: 0.055, blue: 0.040).opacity(0.88),
+                                        CNSurfaceTokens.cosmicObsidianGlass.opacity(0.92)
                                     ],
                                 startPoint: .top,
                                 endPoint: .bottom
@@ -807,9 +827,46 @@ private struct ProFloatingCapsuleHUDView: View {
                             .fill(
                                 LinearGradient(
                                     colors: [
-                                        CNSurfaceTokens.auroraEmerald(for: .dark).opacity(hovered ? 0.14 : 0.065),
-                                        CNSurfaceTokens.auroraIce(for: .dark).opacity(hovered ? 0.11 : 0.055),
-                                        CNSurfaceTokens.auroraIndigo(for: .dark).opacity(hovered ? 0.09 : 0.040)
+                                        CNSurfaceTokens.cosmicCopperGlow.opacity(hovered ? 0.18 : 0.09),
+                                        CNSurfaceTokens.cosmicAmberGold.opacity(hovered ? 0.12 : 0.05),
+                                        Color.clear
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [CNSurfaceTokens.cosmicChampagne.opacity(0.08), Color.clear],
+                                    startPoint: .top,
+                                    endPoint: .center
+                                )
+                            )
+                    }
+                } else if isDark {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: reduceTransparency
+                                    ? [Color(red: 0.036, green: 0.042, blue: 0.064), Color(red: 0.0196, green: 0.0235, blue: 0.0392)]
+                                    : [
+                                        Color(red: 0.038, green: 0.046, blue: 0.072).opacity(0.95),
+                                        Color(red: 0.0196, green: 0.0235, blue: 0.0392).opacity(0.97)
+                                    ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    if !reduceTransparency {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        CNSurfaceTokens.auroraEmerald(for: .dark).opacity(hovered ? 0.20 : 0.115),
+                                        CNSurfaceTokens.auroraIce(for: .dark).opacity(hovered ? 0.16 : 0.095),
+                                        CNSurfaceTokens.auroraIndigo(for: .dark).opacity(hovered ? 0.13 : 0.075),
+                                        CNSurfaceTokens.auroraAmber(for: .dark).opacity(hovered ? 0.10 : 0.045)
                                     ],
                                     startPoint: .leading,
                                     endPoint: .trailing
@@ -819,7 +876,7 @@ private struct ProFloatingCapsuleHUDView: View {
                         Capsule()
                             .fill(
                                 LinearGradient(
-                                    colors: [Color.white.opacity(0.085), Color.white.opacity(0.015), Color.clear],
+                                    colors: [Color.white.opacity(0.11), Color.white.opacity(0.02), Color.clear],
                                     startPoint: .top,
                                     endPoint: .center
                                 )
@@ -830,10 +887,10 @@ private struct ProFloatingCapsuleHUDView: View {
                         .fill(
                             LinearGradient(
                                 colors: reduceTransparency
-                                    ? [Color.white, Color(red: 0.9725, green: 0.9647, blue: 0.9451)]
+                                    ? [Color.white, Color(red: 0.9647, green: 0.9569, blue: 0.9333)]
                                     : [
-                                        Color(red: 0.996, green: 0.992, blue: 0.984).opacity(0.96),
-                                        Color(red: 0.9725, green: 0.9647, blue: 0.9451).opacity(0.95)
+                                        Color(red: 0.996, green: 0.992, blue: 0.984).opacity(0.97),
+                                        Color(red: 0.9647, green: 0.9569, blue: 0.9333).opacity(0.96)
                                     ],
                                 startPoint: .top,
                                 endPoint: .bottom
@@ -844,9 +901,9 @@ private struct ProFloatingCapsuleHUDView: View {
                             .fill(
                                 LinearGradient(
                                     colors: [
-                                        CNSurfaceTokens.auroraEmerald(for: .light).opacity(hovered ? 0.10 : 0.050),
-                                        CNSurfaceTokens.auroraIce(for: .light).opacity(hovered ? 0.10 : 0.050),
-                                        CNSurfaceTokens.auroraIndigo(for: .light).opacity(hovered ? 0.07 : 0.035)
+                                        CNSurfaceTokens.auroraEmerald(for: .light).opacity(hovered ? 0.14 : 0.08),
+                                        CNSurfaceTokens.auroraIce(for: .light).opacity(hovered ? 0.14 : 0.08),
+                                        CNSurfaceTokens.auroraAmber(for: .light).opacity(hovered ? 0.10 : 0.055)
                                     ],
                                     startPoint: .leading,
                                     endPoint: .trailing
@@ -855,7 +912,7 @@ private struct ProFloatingCapsuleHUDView: View {
                         Capsule()
                             .fill(
                                 LinearGradient(
-                                    colors: [Color.white.opacity(0.55), Color.clear],
+                                    colors: [Color.white.opacity(0.58), Color.clear],
                                     startPoint: .top,
                                     endPoint: .center
                                 )
@@ -866,9 +923,11 @@ private struct ProFloatingCapsuleHUDView: View {
             .shadow(
                 color: visualSkin == .classic
                     ? (isDark ? Color.black.opacity(0.42) : Color.black.opacity(0.11))
-                    : (isDark
-                        ? (hovered ? CNSurfaceTokens.auroraIce(for: .dark).opacity(0.24) : Color.black.opacity(0.44))
-                        : Color(red: 0.353, green: 0.290, blue: 0.188).opacity(hovered ? 0.17 : 0.12)),
+                    : (visualSkin == .cosmic
+                        ? (hovered ? CNSurfaceTokens.cosmicAmberGold.opacity(0.24) : Color.black.opacity(0.50))
+                        : (isDark
+                            ? (hovered ? CNSurfaceTokens.auroraIce(for: .dark).opacity(0.26) : Color.black.opacity(0.46))
+                            : Color(red: 0.353, green: 0.290, blue: 0.188).opacity(hovered ? 0.18 : 0.12))),
                 radius: hovered ? 7.2 : 6.5,
                 y: 2.5
             )
@@ -878,28 +937,45 @@ private struct ProFloatingCapsuleHUDView: View {
                 Capsule()
                     .strokeBorder(
                         hovered
-                            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme).opacity(0.78)
-                            : CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: colorScheme),
+                            ? CNSurfaceTokens.classicPrimaryAccent(for: effectiveScheme).opacity(0.78)
+                            : CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: effectiveScheme),
                         lineWidth: 1.0
                     )
-            } else if hovered && !reduceTransparency {
+            } else if visualSkin == .cosmic {
                 Capsule()
                     .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(isDark ? 0.84 : 0.74),
-                                CNSurfaceTokens.auroraIce(for: colorScheme).opacity(isDark ? 0.90 : 0.80),
-                                CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(isDark ? 0.78 : 0.70)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1.15
+                        hovered
+                            ? CNSurfaceTokens.cosmicAmberGold.opacity(0.60)
+                            : CNSurfaceTokens.cosmicCopperHairline,
+                        lineWidth: 0.65
                     )
+            } else if !reduceTransparency {
+                ZStack {
+                    Capsule()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    CNSurfaceTokens.auroraEmerald(for: effectiveScheme).opacity(hovered ? 0.94 : (isDark ? 0.72 : 0.58)),
+                                    CNSurfaceTokens.auroraIce(for: effectiveScheme).opacity(hovered ? 0.96 : (isDark ? 0.78 : 0.64)),
+                                    Color(red: 1.00, green: 0.72, blue: 0.02).opacity(hovered ? 0.82 : (isDark ? 0.56 : 0.42)),
+                                    CNSurfaceTokens.auroraRose(for: effectiveScheme).opacity(hovered ? 0.68 : (isDark ? 0.42 : 0.32))
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            lineWidth: hovered ? 1.5 : 1.2
+                        )
+                    Capsule()
+                        .inset(by: 3.5)
+                        .strokeBorder(
+                            Color.white.opacity(isDark ? 0.08 : 0.32),
+                            style: StrokeStyle(lineWidth: 0.55, dash: [14, 6])
+                        )
+                }
             } else {
                 Capsule()
                     .strokeBorder(
-                        CNSurfaceTokens.glassStroke(level: .l2Floating, scheme: colorScheme),
+                        CNSurfaceTokens.glassStroke(level: .l2Floating, scheme: effectiveScheme),
                         lineWidth: 1.0
                     )
             }
@@ -1003,7 +1079,7 @@ struct ProMenuBarTacticalStrip: View {
                         .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
                     Text(
                         reclaimable > 0
-                            ? CNL10n.format("本机预估可腾退 %@ · 查看性能与温控预演", CleanNestFormatting.memoryBytes(reclaimable))
+                            ? CNL10n.format("预计可腾退内存 %@ · 查看性能与温控预演", CleanNestFormatting.memoryBytes(reclaimable))
                             : CNL10n.string("查看可用功能 · 性能与温控 · 模型空间")
                     )
                     .font(.system(size: 10.5))
