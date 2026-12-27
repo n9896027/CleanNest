@@ -121,17 +121,21 @@ private struct WorkspaceSubTabBar: View {
                         .fill(
                             visualSkin == .classic
                                 ? CNSurfaceTokens.classicInnerBlockFill(for: colorScheme)
-                                : (isDark
-                                    ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(0.90)
-                                    : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(0.86))
+                                : (visualSkin == .cosmic
+                                    ? CNSurfaceTokens.cosmicObsidianGlass.opacity(0.76)
+                                    : (isDark
+                                        ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(0.90)
+                                        : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(0.86)))
                         )
                         .overlay(
                             Capsule().strokeBorder(
                                 visualSkin == .classic
                                     ? CNSurfaceTokens.classicInnerBlockBorder(for: colorScheme, increasedContrast: increasedContrast)
-                                    : (isDark
-                                        ? Color.white.opacity(increasedContrast ? 0.26 : 0.09)
-                                        : Color(red: 0.30, green: 0.27, blue: 0.22).opacity(increasedContrast ? 0.28 : 0.11)),
+                                    : (visualSkin == .cosmic
+                                        ? (increasedContrast ? CNSurfaceTokens.cosmicAmberGold.opacity(0.68) : CNSurfaceTokens.cosmicCopperHairline)
+                                        : (isDark
+                                            ? Color.white.opacity(increasedContrast ? 0.26 : 0.09)
+                                            : Color(red: 0.30, green: 0.27, blue: 0.22).opacity(increasedContrast ? 0.28 : 0.11))),
                                 lineWidth: increasedContrast ? 1.2 : 0.85
                             )
                         )
@@ -194,10 +198,18 @@ private struct WorkspaceSubTabBar: View {
             HStack(spacing: 5.5) {
                 Image(systemName: item.symbol)
                     .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
+                    .foregroundStyle(
+                        isSelected
+                            ? (visualSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold : CNTheme.accent)
+                            : (visualSkin == .cosmic ? CNSurfaceTokens.cosmicSecondaryInk : .secondary)
+                    )
                 Text(item.displayName)
                     .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .foregroundStyle(
+                        isSelected
+                            ? (visualSkin == .cosmic ? CNSurfaceTokens.cosmicPrimaryInk : .primary)
+                            : (visualSkin == .cosmic ? CNSurfaceTokens.cosmicSecondaryInk : .secondary)
+                    )
                     .lineLimit(1)
                 if let badge {
                     Text(badge.text)
@@ -215,12 +227,26 @@ private struct WorkspaceSubTabBar: View {
                 if isSelected {
                     if visualSkin == .classic {
                         Capsule()
-                            .fill(colorScheme == .dark ? Color(red: 0.133, green: 0.153, blue: 0.212) : Color.white)
+                            .fill(colorScheme == .dark ? Color(red: 0.133, green: 0.153, blue: 0.212).cosmicWarm(Color(red: 0.212, green: 0.166, blue: 0.133)) : Color.white)
                             .shadow(
                                 color: colorScheme == .dark ? Color.black.opacity(0.24) : Color.black.opacity(0.06),
                                 radius: 3,
                                 y: 1
                             )
+                    } else if visualSkin == .cosmic {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        CNSurfaceTokens.cosmicCopperGlow.opacity(0.28),
+                                        CNSurfaceTokens.cosmicObsidianGlass.opacity(0.92),
+                                        CNSurfaceTokens.cosmicAmberGold.opacity(0.18)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .shadow(color: Color.black.opacity(0.45), radius: 5, y: 2)
                     } else if colorScheme == .dark {
                         ZStack {
                             Capsule()
@@ -282,6 +308,20 @@ private struct WorkspaceSubTabBar: View {
                             .strokeBorder(
                                 CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: colorScheme, increasedContrast: increasedContrast),
                                 lineWidth: increasedContrast ? 1.35 : 1.0
+                            )
+                    } else if visualSkin == .cosmic {
+                        Capsule()
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        CNSurfaceTokens.cosmicChampagne.opacity(0.76),
+                                        CNSurfaceTokens.cosmicAmberGold.opacity(0.84),
+                                        CNSurfaceTokens.cosmicCopperGlow.opacity(0.62)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: increasedContrast ? 1.35 : 0.9
                             )
                     } else {
                         Capsule()

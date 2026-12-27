@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[官方网站 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.21.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.21.0) · [更新记录](CHANGELOG.md) · [0.21.0 验证记录](docs/VERIFICATION-0.21.0.md) · [文档导航](#文档导航) · [安全报告](SECURITY.md)
+[官方网站 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.22.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.22.0) · [更新记录](CHANGELOG.md) · [0.22.0 验证记录](docs/VERIFICATION-0.22.0.md) · [文档导航](#文档导航) · [安全报告](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 公证安装包**：直接从 [GitHub Releases (`v0.21.0`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（国内免代理直连 `dl.cleannest.si`）下载 Universal 2 公证版 `CleanNest-0.21.0-87.pkg`，双击即可安装，无需 Xcode 或终端。
+- **Apple 公证安装包**：直接从 [GitHub Releases (`v0.22.0`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（国内免代理直连 `dl.cleannest.si`）下载 Universal 2 公证版 `CleanNest-0.22.0-88.pkg`，双击即可安装，无需 Xcode 或终端。
 - **内置 17 工具只读 `CleanNestMCP`**：随应用附带只读 stdio MCP 服务与 9 命令只读 `cleannest` CLI，让 AI 编程助手直接审计磁盘占用、孤儿 MCP 进程、端口与 Git Worktree 映射、统一内存余量及 ADE 提示词上下文税/本地 CI 浪费，架构上不开放任何删除或强杀权限。
 
 ### 搭配 Doctor for Orca：在 Orca 侧栏查看运行态
@@ -45,12 +45,22 @@ Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLit
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest v0.21.0 暖白瓷极光浅色总览：可清理候选仪表核心、磁盘/内存/热功耗三卡片与只读扫描快捷入口">
-      <p align="center"><sub><strong>暖瓷极光总览与只读扫描入口（浅色模式）</strong> · 首屏集中展示可清理候选仪表、核心系统遥测卡与按需展开的执行台账</sub></p>
+      <img src="docs/images/readme/cosmic-whale-overview.png" alt="CleanNest v0.22.0 星海鲲鹏旗舰皮肤总览：1600p 10-bit HEVC 破云巨鲸与吸积盘电影母片、暖曜玻璃操控台与实时系统遥测">
+      <p align="center"><sub><strong>星海鲲鹏（Cosmic Sovereign · Pro 旗舰）</strong> · <code>2560×1600 30fps 10-bit HEVC</code> 硬件零拷贝直解电影母片（内置 <code>33.6 MB</code>）配暖曜极简操控台</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest v0.21.0 黑曜极光深色总览：原生 Metal 极光核心仪表、实时磁盘/内存/热功耗遥测与悬浮导航栏">
-      <p align="center"><sub><strong>黑曜极光总览与实时系统遥测（深色模式）</strong> · 原生 Metal 极光核心同屏呈现可清理候选、磁盘/内存/热功耗状态与低噪音底部悬浮导航</sub></p>
+      <img src="docs/images/readme/settings-three-skins.png" alt="CleanNest v0.22.0 设置页三阶界面皮肤与电影级背景素材状态：免费 Aurora / Classic 自由切换、Pro 星海鲲鹏与 33.6 MB 1600p 内置母片">
+      <p align="center"><sub><strong>三阶皮肤自由切换与离线素材状态</strong> · 免费开放默认 <code>Aurora</code> 与零 Metal <code>Classic</code>，Pro 专享 <code>Cosmic Sovereign</code>（4K 离线槽位预留）</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/readme/cosmic-menubar-popovers.png" alt="CleanNest v0.22.0 菜单栏双弹窗：本地模型运行中心与实时硬件监测">
+      <p align="center"><sub><strong>暖曜菜单栏双弹窗（本地模型 + 实时监测）</strong> · 零黑框真实圆角，一屏直览推理服务拓扑与 6 路核心遥测</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/readme/cosmic-floating-capsule.png" alt="CleanNest v0.22.0 桌面悬浮遥测胶囊与三张桌面轻卡片：浅色系统偏好下自动锁定深曜高对比">
+      <p align="center"><sub><strong>悬浮遥测胶囊与桌面三轻卡片</strong> · 真实透明圆角，浅色系统偏好下自动锁定深曜高对比（<code>16.22:1–18.71:1</code>）</sub></p>
     </td>
   </tr>
 </table>
@@ -61,13 +71,13 @@ Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLit
 | --- | --- | --- | --- | --- |
 | 7 维省空间诊断、4 类隐藏吞盘陷阱，SHA-256 废纸篓账本支持单项找回 | 孤儿 MCP 温和回收、零子进程端口与 Git Worktree 雷达、5 路 `3B–120B` 内存沙盘 | 6 类容器稀疏盘真实 APFS 块对账，数据卷硬只读保护，模拟器与 Homebrew 瘦身 | IOKit 电池与 NVMe 寿命探针、`< 8 KB` 事故黑匣子、4 项系统维护与 `ControlCenter` 复核 | 9 命令只读 `cleannest` CLI 与 17 工具只读 stdio `CleanNestMCP`（支持 7 款客户端一键接入） |
 
-## v0.21.0（Build 87）更新重点
+## v0.22.0（Build 88）更新重点
 
-**`v0.21.0`（Build 87）** 推出**单骨架双皮肤架构（默认免费零 Metal `Classic` 经典清晰高对比界面 + 离线 `CN1` Pro 买断永久解锁 `Aurora` 极光光学玻璃界面）**，两套皮肤均完整正交支持系统 / 亮色 / 暗色模式与 5 大宿主（主窗、双菜单栏弹窗、桌面三轻卡片、可拖拽遥测胶囊）实时联动切换；未激活用户保持全部免费清理、卸载、Worktree/模型瘦身与只读遥测功能 100% 无阉割开放，同时支持纯内存零落盘全站实时试穿 `Aurora` 皮肤，老版本无许可升级提供仅展示 1 次的温和说明横条，并完整零修改保留 `v0.19.1` `.pkg` 安装器与独立更新弹窗。本机 **1,148 项 XCTest**（0 失败，2 项按条件跳过，新增 `defaults domains` 为 0）、`CleanNestSelfTest`、双目录三语 **7,028 键**严格源码审计（0 缺失，0 待复审，英文 0 汉字泄漏）、无障碍静态审计（0 告警）与 `Tools/check-ui.py --strict`（216 渲染 / 1,854 关键帧 / 最小标题对比度 15.99 / 0 紫偏 / 0 渲染错误）全部通过。完整变更见 [CHANGELOG.md](CHANGELOG.md)，实测与未测边界见 [0.21.0 验证记录](docs/VERIFICATION-0.21.0.md)：
+**`v0.22.0`（Build 88）** 正式升级为**三阶界面皮肤架构**：原 `0.21.0` Pro 皮肤 **`Aurora`（曜黑极光 `#06070B` / 暖白瓷 `#F8F6F1` 多层光学玻璃）正式下放为免费默认**，与零 Metal **`Classic`**（纯平高对比、`0.00 FPS`）一并向全体免费用户开放自由切换；离线 Ed25519 `CN1` Pro 许可（`$19` Founding Pro / `$79` Team Pack，一次买断零云端账号）在 AI 算力热护航与自定义风扇曲线之上，专享全新第三档旗舰皮肤 **`Cosmic Sovereign`（星海鲲鹏）**，未激活用户也可随时纯内存免费试穿（零 `UserDefaults` 写穿）。全套更新零修改保留 `.pkg` 安装器与独立更新弹窗（`0 diff`），并通过本机 **1,178 项 XCTest**（0 失败，2 项条件跳过，新增 `defaults domains` 为 0，含 `CosmicAerialPlateTests` `24/24` 与 `HoverParallaxRemovalTests` `4/4`）、`CleanNestSelfTest`、双目录三语 **7,137 键**严格源码审计（0 缺失 / 0 待复审 / 英文 0 汉字泄漏）、无障碍静态审计（0 告警）与 `Tools/check-ui.py --strict`（216 渲染 / 1,854 关键帧 / 最小标题对比度 16.21 / 0 紫偏 / 0 错误）。完整变更见 [CHANGELOG.md](CHANGELOG.md)，实测与未测边界见 [0.22.0 验证记录](docs/VERIFICATION-0.22.0.md)：
 
-- **免费默认 `Classic` 严格零 Metal 硬门禁**：`CNMetalShaderCatalog` 改为严格惰性初始化，`Classic` 模式下永不调用 `MTLCreateSystemDefaultDevice()`、不加载 `CNShaders.metallib`、`LiveSurfaceGate` 锁定 `.frozen`（`0.00 FPS`），总览仪表改为高对比 2D 静态精密 60 刻度双环；`Aurora` 极光光学玻璃皮肤归入离线 `CN1` Pro 权益（首次激活自动切换），未激活用户可在「设置 → 界面外观」或 Pro 工作台免费纯内存全站试穿，退出试穿即时释放 `MTKView` 回归 `0.00 FPS`。
-- **细节与视觉精修闭环**：补齐英文总览 `THERMAL POWER` 本地化副文案（`"Built-in engine ready"`，英文界面 0 汉字泄漏）与圆环副文案呼吸边距（三语 0 省略号），消除中文底部 `FloatingPillNav` Tab 截断，将菜单栏实时监测弹窗高度对齐至 `736pt` 完整呈现全部 6 张默认指标卡，并为快照与基准模式引入纯内存 `EphemeralSnapshotDefaults` 实现宿主 `com.zone.cleannest` 偏好 0 字节写穿。
-- **双模式 60 秒七工况独立纯净实测（Build 87）**：`Classic` 下 `--menubar-only` 均 CPU **0.000%**、稳态 **20.00 MiB**、`0.00 FPS`、`metalDeviceInitialized=false`；桌面三轻卡片（`3` 面板实证）均 CPU **0.036%**、稳态 **22.50 MiB**；遥测胶囊（`1` 面板实证）均 CPU **0.072%**、稳态 **18.83 MiB**；主窗总览前台静置均 CPU **0.062%**、稳态 **36.97 MiB**、`0.00 FPS`、零 Metal；`Aurora` 主窗前台活态均 CPU **2.116%** / **20.68 FPS** / **226.28 MiB**；退后台 2 秒宽限期后冻结 **0.075%** CPU / **`0.00 FPS`** / **65.94 MiB**；从试穿态退出切回 `Classic` 即刻降回 **`0.00 FPS`** / **0.061%** CPU / **44.52 MiB**。
+- **`Cosmic Sovereign` 硬件零拷贝 1600p 电影母片引擎**：基于 `AVAssetReader + VTDecompressionSession + CVMetalTextureCache` 纯计算管线直解内置 **`33.6 MB`**（`32.05 MiB` / `33,610,957 bytes`）`2560×1600 30fps 10-bit HEVC (hvc1)` 无 B 帧无缝循环破云巨鲸吸积盘母片；暖曜极简玻璃操控台在浅色系统偏好下自动将桌面浮窗锁定至深曜高对比（`16.22:1–18.71:1`）；退后台经 `LiveSurfaceGate` 瞬冻至 `0.00 FPS` 并释放硬件解码器；离线 4K 扩展槽位默认 `预留`（Fail-Closed 零联网）。
+- **稳固零晃动悬停交互与事件视界遮罩**：全面移除背景底片视差平移、底部导航磁吸晃动、全窗高频光标追踪及卡片追逐霓虹掠光，收敛为沉稳原位静态 hover；同步为 `.cosmic` 交互星尘叠加 `umbraMask` 遮罩，避免光点穿透黑洞事件视界中心。
+- **四态 60 秒独立纯净实测（Build 88 + `33.6 MB` 母片）**：`Classic` 主窗总览静置 **0.041% CPU / 36.00 MiB 稳态 / `0.00 FPS` / 零 Metal / 零解码器**；`Cosmic Sovereign` 前台 1600p 10-bit HEVC 活态 **3.209% CPU / 30.35 FPS / 226.81 MiB 稳态**（1,821 帧零拷贝直绑）；退后台 2 秒宽限期后冻结 **0.036% CPU / `0.00 FPS` / 64.33 MiB 稳态 / `0` 活跃解码器**；退出试穿切回 `Classic` 即刻回落 **0.044% CPU / `0.00 FPS` / 38.89 MiB 稳态 / `0` 活跃解码器**。
 
 ## 六大核心能力与真实界面
 
@@ -122,18 +132,20 @@ Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLit
 | 清理前后空间读数和 Finder 对不上，怀疑删完没真释放 | 用 44 格 APFS 游标尺拆开展示物理总容量、已归类文件、稀疏体积与真实可释放候选，执行后写持久化账本 |
 | 想让脚本或 AI 助手排查本机状态，但绝不能赋予删文件权限 | 内置 9 命令只读 `cleannest status --json` CLI 与 17 工具只读 stdio `CleanNestMCP`，二进制层不编译写入与删除能力 |
 
-## 界面视觉与双皮肤架构
+## 界面视觉与三阶皮肤架构
 
-CleanNest 采用单骨架双皮肤设计，与系统 / 亮色 / 暗色模式完全正交，兼顾极致低功耗工具清晰度与光学玻璃质感：
+CleanNest 采用三阶皮肤体系，免费版核心清理、卸载、Agent Worktree / 模型瘦身、只读热功耗、菜单栏与桌面轻卡片 **100% 无锁**，并支持 5 大宿主实时联动与稳固零晃动悬停交互：
 
-- **经典清晰（Classic · 免费默认 · 零 Metal）**：高对比暖白（`#F8F6F1`）与石墨深空（`#0B0D12`）实色画布配 1pt 锐利边框与 2D 静态 60 刻度双环仪表，全程零动画、零 Metal 初始化，适合全天常驻与极致续航。
-- **极光玻璃（Aurora · Pro 买断解锁 · 免费实时试穿）**：融合纯曜黑深空（Obsidian Night Aurora）与暖瓷（Warm Porcelain）多层光学玻璃、原生 Metal `MTKView` Compute 极光核心与 `LiveSurfaceGate` 退后台 `0.00 FPS` 冻结门控；未激活用户可随时纯内存实时试穿，激活离线 `CN1` 许可后永久解锁持久化。
-- **常驻轻量化形态**：提供纯 SwiftUI 超椭圆无框溢桌面三轻卡片、自适应宽度可拖拽遥测胶囊、防刘海 `GUARD` 一体式菜单栏与 736pt 完整 6 指标实时监测弹窗。
+| 档位与皮肤 | 权益归属 | 核心特性与能耗边界 |
+| --- | --- | --- |
+| **极光玻璃（Aurora）** | **免费默认**（自 `v0.22.0` 下放免费） | 曜黑极光（`#06070B`）与暖白瓷（`#F8F6F1`）多层光学玻璃、原生 Metal 极光核心、`LiveSurfaceGate` 退后台 `0.00 FPS` 冻结，完整支持系统 / 亮色 / 暗色模式 |
+| **经典清晰（Classic）** | **免费可选** | 纯平高对比实色画布与 2D 静态 60 刻度双环仪表，严格零 Metal 初始化、全程 `0.00 FPS`，适合极致续航 |
+| **星海鲲鹏（Cosmic Sovereign）** | **Pro 离线许可专享**（`$19` Founding Pro / `$79` Team Pack，支持纯内存免费试穿） | 卡冈图雅吸积云海与破云巨鲸 `2560×1600 30fps 10-bit HEVC (hvc1)` 零拷贝直解引擎（内置 `33.6 MB` 无 B 帧无缝循环母片）、暖曜极简玻璃操控台（浅色系统偏好下桌面浮窗自动锁定深曜高对比 `16.22:1–18.71:1`）、零视差零磁吸稳固交互、退后台瞬冻 `0.00 FPS` 并释放解码器 |
 
 ## 下载与安装
 
 > [!IMPORTANT]
-> 官方 Universal 2（`arm64 + x86_64`）安装包由 Developer ID Application / Installer 签名、Apple 公证并装订票据。请认准官方 Homebrew Tap（`brew install --cask n9896027/tap/cleannest`）、[GitHub Releases (`v0.21.0`)](https://github.com/n9896027/CleanNest/releases) 或官网 [cleannest.si](https://cleannest.si/)。CI 产出的 ad-hoc 构建仅用于自动化测试，不作为用户安装包分发。
+> 官方 Universal 2（`arm64 + x86_64`）安装包由 Developer ID Application / Installer 签名、Apple 公证并装订票据。请认准官方 Homebrew Tap（`brew install --cask n9896027/tap/cleannest`）、[GitHub Releases (`v0.22.0`)](https://github.com/n9896027/CleanNest/releases) 或官网 [cleannest.si](https://cleannest.si/)。CI 产出的 ad-hoc 构建仅用于自动化测试，不作为用户安装包分发。
 
 **方式一：官方 Homebrew Tap（推荐开发者，自动配置 9 命令只读 `cleannest` CLI）**
 
@@ -143,7 +155,7 @@ brew install --cask n9896027/tap/cleannest
 
 **方式二：直接下载 Apple 公证安装包**
 
-1. 前往 [GitHub Releases (`v0.21.0`)](https://github.com/n9896027/CleanNest/releases/tag/v0.21.0) 或官网 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球边缘镜像，中国大陆免代理高速直连）下载 **`CleanNest-0.21.0-87.pkg`**（免安装备用包为 `CleanNest-0.21.0-87.zip`）。
+1. 前往 [GitHub Releases (`v0.22.0`)](https://github.com/n9896027/CleanNest/releases/tag/v0.22.0) 或官网 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球边缘镜像，中国大陆免代理高速直连）下载 **`CleanNest-0.22.0-88.pkg`**（免安装备用包为 `CleanNest-0.22.0-88.zip`）。
 2. 对照同页 `SHA256SUMS` 校验文件摘要，双击 PKG 按 macOS 安装器提示安装到 `/Applications/CleanNest.app`。
 3. 普通安装、运行及应用内更新校验仅调用系统自带的 `pkgutil` 和 `spctl`，**不需要安装 Xcode、Command Line Tools、Homebrew 或打开终端**。
 
@@ -188,6 +200,7 @@ open build/CleanNest.app
 
 | 文档 | 内容说明 |
 | --- | --- |
+| [0.22.0 验证记录](docs/VERIFICATION-0.22.0.md) | 三阶皮肤体系（免费默认 `Aurora` + 免费零 Metal `Classic` + Pro 旗舰 `Cosmic Sovereign` 星海鲲鹏）、`2560×1600 30fps 10-bit HEVC (hvc1)` 零拷贝直解引擎（内置 `33.6 MB` 无 B 帧无缝母片）、浅色系统偏好下浮窗自动深曜高对比锁定、稳固零晃动悬停交互与事件视界星尘遮罩；1,178 项测试（`0` 域泄漏，含 `CosmicAerialPlateTests` `24/24`、`HoverParallaxRemovalTests` `4/4`）、7,137 三语键、216 渲染/1,854 关键帧严格 UI 门禁；四态 60s 实测 `Classic` 静置 0.041% CPU / 36.00 MiB / 0.00 FPS，`Cosmic Sovereign` 活态 3.209% CPU / 30.35 FPS / 226.81 MiB，退后台冻结 0.036% CPU / 0.00 FPS / 64.33 MiB / `0` 解码器，试穿退出切回 Classic 0.044% CPU / 0.00 FPS / 38.89 MiB |
 | [0.21.0 验证记录](docs/VERIFICATION-0.21.0.md) | 单骨架双皮肤架构（默认免费零 Metal `Classic` + Pro 离线 `CN1` 永久解锁 `Aurora` 极光玻璃 + 纯内存实时试穿 + 存量升级单次说明）、5 大宿主同步换肤、`EphemeralSnapshotDefaults` 宿主偏好零写穿、736pt 完整 6 指标菜单栏弹窗与 `FloatingPillNav` 零截断；1,148 项测试（`0` 域泄漏）、7,028 三语键、216 渲染/1,854 关键帧严格 UI 门禁；双模式 60s 七工况实测 `Classic` 全项 `0.00 FPS` & 零 Metal（`--menubar-only` 0.000% CPU / 20.00 MiB、三轻卡 0.036% / 22.50 MiB、胶囊 0.072% / 18.83 MiB、总览静置 0.062% / 36.97 MiB），`Aurora` 活态 2.116% CPU / 20.68 FPS，退后台 2s 冻结 0.075% CPU / 0.00 FPS，退出试穿切回 Classic 0.061% CPU / 0.00 FPS |
 | [0.20.0 验证记录](docs/VERIFICATION-0.20.0.md) | 纯曜黑深空/暖瓷双主题多层光学玻璃界面、原生 Metal `MTKView` Compute 极光核心与 `LiveSurfaceGate` 冻结门控、5 类光学交互控件与 APFS 光学径向透镜、无框溢常驻 HUD 与自适应宽度可拖拽遥测胶囊；1,139 项测试（`0` 域泄漏）、7,005 三语键、216 渲染/3,246 关键帧严格 UI 门禁、macOS 14.0+ `CNShaders.metallib` 验签；60s 独立实测 `--menubar-only` 20.13 MiB / 0.1336% CPU、桌面三轻卡片（3 面板实证）27.45 MiB / 0.058% CPU、遥测胶囊（1 面板实证）19.03 MiB / 0.067% CPU、`MTKView` 活态 2.274% CPU / 20.68 FPS，退后台 2s 后冻结 0.074% CPU / 0.00 FPS |
 | [0.19.2 验证记录](docs/VERIFICATION-0.19.2.md) | 回归 `v0.18.1` 轻量扁平白瓷/黑曜视觉并修复深色按钮对比度，完整保留 `v0.19.0` 模型/Worktree 智能瘦身与安全加固及 `v0.19.1` `.pkg` 退旧启新/独立更新弹窗；1,120 项测试、6,955 三语键、216 渲染/2,346 关键帧严格 UI 门禁；`--menubar-only` 稳态物理足迹 30.75 MiB（全周期峰值 33.86 MiB），桌面三卡片 30.95 MiB（峰值 33.39 MiB），悬浮胶囊 30.72 MiB（峰值 32.72 MiB） |
@@ -216,7 +229,7 @@ open build/CleanNest.app
 | [历史指标](docs/METRICS.md) | 60 秒采样、SQLite WAL 存储、保留周期与事故黑匣子边界 |
 | [威胁模型](docs/THREAT_MODEL.md) | 保护资产、攻击面分析、失败关闭控制与明确不承诺事项 |
 | [故障排查](docs/TROUBLESHOOTING.md) | 权限恢复、构建工具链、本地模型发现与传感器状态常见问题 |
-| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 简体中文、繁體中文、English 三语 String Catalog 与严格源码门禁（当前 v0.21.0 共 7,028 键） |
+| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 简体中文、繁體中文、English 三语 String Catalog 与严格源码门禁（当前 v0.22.0 共 7,137 键） |
 | [更新记录](CHANGELOG.md) | 历次正式版本与架构演进完整记录 |
 | [参与贡献](CONTRIBUTING.md) | 开发规范、自动化门禁、PR 流程与安全红线 |
 
@@ -229,4 +242,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-当前正式版本为 **`v0.21.0`（Build 87）**，采用双许可模式：主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)），可选离线 `CN1` 商业许可（本地 Ed25519 验签，零联网零遥测）用于解锁 `Pro 工作台` 高级自动化执行、有风扇 Mac 的按需温控助手与风扇曲线写入，以及永久持久化 `Aurora` 极光光学玻璃皮肤（全部既有免费清理、卸载、Worktree/模型瘦身与只读遥测在免费默认零 Metal `Classic` 皮肤下 100% 开放，且支持纯内存免费试穿 `Aurora`）。English、简体中文与繁體中文的 **7,028 键** String Catalog 已通过格式化占位符与双目录严格源码审计（0 缺失 / 0 待复审 / 英文 0 汉字泄漏），**1,148 项**本机自动化单测（0 失败，2 项按条件跳过，新增 `defaults domains` 为 0）、`CleanNestSelfTest`、无障碍静态审计（0 告警）与 `Tools/check-ui.py --strict`（216 渲染 / 1,854 关键帧 / 0 错误）全部通过；日本語、Español 与 한국어 README 仅说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试、本机构建与产物实测不等同于全按钮人工 GUI 状态矩阵穷举、真机键盘/VoiceOver 走查、真机特权助手实装调速或长期真机浸泡（如 48 小时墙钟连续常驻），也不替代物理 Intel 真机、无电池/无风扇 Mac、macOS 14 干净首装或第三方客户端真实卸载验收。本机隔离 60 秒双模式七工况实测 `Classic` 四项全零 Metal / `0.00 FPS`（`--menubar-only` 稳态 20.00 MiB / 均 CPU 0.000%，桌面三轻卡片 3 面板实证 22.50 MiB / 0.036% CPU，遥测胶囊 1 面板实证 18.83 MiB / 0.072% CPU，主窗总览静置 36.97 MiB / 0.062% CPU），`Aurora` 主窗前台活态 2.116% CPU / 20.68 FPS / 226.28 MiB，退后台 2s 宽限期后冻结 0.075% CPU / 0.00 FPS / 65.94 MiB，退出试穿切回 Classic 即刻回落 0.061% CPU / 0.00 FPS / 44.52 MiB。相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与 [0.21.0 验证记录](docs/VERIFICATION-0.21.0.md) 中如实披露。
+当前正式版本为 **`v0.22.0`（Build 88）**，采用双许可模式：主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)），可选离线 `CN1` 商业许可（`$19` Founding Pro / `$79` Team Pack，一次买断、本地 Ed25519 验签，零联网零账号）用于解锁 `Pro 工作台` 高级自动化执行、有风扇 Mac 的按需温控助手与自定义风扇曲线写入，以及旗舰第三档皮肤 `Cosmic Sovereign`（星海鲲鹏，内置 `33.6 MB` 1600p 10-bit HEVC 无缝母片）；全部既有免费清理、卸载、Worktree/模型瘦身与只读遥测在免费默认 `Aurora` 与免费零 Metal `Classic` 双皮肤下 100% 开放，且未激活用户支持纯内存免费试穿 `Cosmic Sovereign`。English、简体中文与繁體中文的 **7,137 键** String Catalog 已通过格式化占位符与双目录严格源码审计（0 缺失 / 0 待复审 / 英文 0 汉字泄漏），**1,178 项**本机自动化单测（0 失败，2 项按条件跳过，新增 `defaults domains` 为 0，含 `CosmicAerialPlateTests` 24/24 与 `HoverParallaxRemovalTests` 4/4）、`CleanNestSelfTest`、无障碍静态审计（0 告警）与 `Tools/check-ui.py --strict`（216 渲染 / 1,854 关键帧 / 0 错误 / 0 紫偏）全部通过；日本語、Español 与 한국어 README 仅说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试、本机构建与产物实测不等同于全按钮人工 GUI 状态矩阵穷举、真机键盘/VoiceOver 走查、真机特权助手实装调速或长期真机浸泡（如 48 小时墙钟连续常驻），也不替代物理 Intel 真机、无电池/无风扇 Mac、macOS 14 干净首装或第三方客户端真实卸载验收。本机隔离 60 秒四态实测记录：`Classic` 主窗静置 0.041% CPU / 36.00 MiB 稳态 / `0.00 FPS` / 零 Metal，`Cosmic Sovereign` 前台 1600p 10-bit HEVC 活态 3.209% CPU / 30.35 FPS / 226.81 MiB，退后台 2s 宽限期后冻结 0.036% CPU / `0.00 FPS` / 64.33 MiB / `0` 解码器，退出试穿切回 `Classic` 即刻回落 0.044% CPU / `0.00 FPS` / 38.89 MiB。相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与 [0.22.0 验证记录](docs/VERIFICATION-0.22.0.md) 中如实披露。

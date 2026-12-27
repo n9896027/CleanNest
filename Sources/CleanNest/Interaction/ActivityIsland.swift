@@ -73,13 +73,15 @@ struct ActivityIsland: View {
     }
 
     private var accent: Color {
-        visualSkin == .classic
-            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
-            : CNSurfaceTokens.accent(for: colorScheme)
+        switch visualSkin {
+        case .classic: return CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+        case .cosmic: return CNSurfaceTokens.cosmicAmberGold
+        case .aurora: return CNSurfaceTokens.accent(for: colorScheme)
+        }
     }
 
     private var highlight: Color {
-        CNSurfaceTokens.scanHighlight(for: colorScheme)
+        visualSkin == .cosmic ? CNSurfaceTokens.cosmicChampagne : CNSurfaceTokens.scanHighlight(for: colorScheme)
     }
 
     var body: some View {
@@ -201,9 +203,11 @@ struct ActivityIsland: View {
                     Text(verbatim: scrambledSuffix)
                         .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(
-                            colorScheme == .dark
-                                ? Color(red: 0.620, green: 0.855, blue: 0.960).opacity(0.78)
-                                : accent.opacity(0.78)
+                            visualSkin == .cosmic
+                                ? CNSurfaceTokens.cosmicAmberGold.opacity(0.84)
+                                : (colorScheme == .dark
+                                    ? Color(red: 0.620, green: 0.855, blue: 0.960).cosmicWarm(Color(red: 0.960, green: 0.779, blue: 0.620)).opacity(0.78)
+                                    : accent.opacity(0.78))
                         )
                         .shadow(
                             color: accent.opacity(colorScheme == .dark ? 0.22 : 0.10),
@@ -235,7 +239,15 @@ struct ActivityIsland: View {
                         .frame(height: 3.5)
 
                     Capsule()
-                        .fill(CNSurfaceTokens.scanGradient(for: colorScheme))
+                        .fill(
+                            visualSkin == .cosmic
+                                ? LinearGradient(
+                                    colors: [CNSurfaceTokens.cosmicCopperGlow, CNSurfaceTokens.cosmicAmberGold, CNSurfaceTokens.cosmicChampagne],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                                : CNSurfaceTokens.scanGradient(for: colorScheme)
+                        )
                         .frame(width: fillW, height: 3.5)
 
                     // Leading tip glow
@@ -252,31 +264,76 @@ struct ActivityIsland: View {
         .padding(.horizontal, 16)
         .frame(width: 360, height: 44)
         .cnGlassCapsule(.l2Floating)
+        .cnLiquidGlassLens(isCapsule: true, intensity: 1.05)
+        .background {
+            // Soft quad-spectral Siri-Glow dispersion halo behind active scanning island (Aurora only)
+            if visualSkin == .aurora && !isReduced {
+                Capsule()
+                    .fill(
+                        AngularGradient(
+                            stops: [
+                                .init(color: CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.55 : 0.28), location: 0.00),
+                                .init(color: CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.62 : 0.30), location: 0.28),
+                                .init(color: CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(colorScheme == .dark ? 0.52 : 0.24), location: 0.52),
+                                .init(color: CNSurfaceTokens.auroraAmber(for: colorScheme).opacity(colorScheme == .dark ? 0.56 : 0.26), location: 0.74),
+                                .init(color: CNSurfaceTokens.auroraRose(for: colorScheme).opacity(colorScheme == .dark ? 0.44 : 0.22), location: 0.88),
+                                .init(color: CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.55 : 0.28), location: 1.00)
+                            ],
+                            center: .center,
+                            angle: beamAngle
+                        )
+                    )
+                    .blur(radius: 14)
+                    .opacity(gate.isLive || syntheticTime != nil ? 0.88 : 0.42)
+                    .allowsHitTesting(false)
+            }
+        }
         .overlay {
-            // 2.4s AngularGradient Aurora Comet Border Beam (~15% luminous multi-spectral arc; Aurora only)
-            if visualSkin == .aurora && gate.isLive && !isReduced {
+            // High-saturation Quad-Spectral Siri-Glow Conic Beam (Aurora only; zero HSV purple crossover)
+            if visualSkin == .aurora && (gate.isLive || syntheticTime != nil) && !isReduced {
                 Capsule()
                     .strokeBorder(
                         AngularGradient(
                             stops: [
-                                .init(color: .clear, location: 0.00),
-                                .init(color: CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.55), location: 0.03),
-                                .init(color: CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.92), location: 0.065),
-                                .init(color: colorScheme == .dark ? Color(red: 0.94, green: 0.98, blue: 1.0) : CNSurfaceTokens.auroraIce(for: .light), location: 0.085),
-                                .init(color: CNSurfaceTokens.auroraViolet(for: colorScheme).opacity(0.70), location: 0.12),
-                                .init(color: CNSurfaceTokens.auroraRose(for: colorScheme).opacity(0.35), location: 0.145),
-                                .init(color: .clear, location: 0.175),
-                                .init(color: .clear, location: 1.00)
+                                .init(color: CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.28), location: 0.00),
+                                .init(color: CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.95), location: 0.14),
+                                .init(color: CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.98), location: 0.30),
+                                .init(color: colorScheme == .dark ? Color.white : CNSurfaceTokens.auroraIce(for: .light), location: 0.37),
+                                .init(color: CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.92), location: 0.50),
+                                .init(color: CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.76), location: 0.64),
+                                .init(color: CNSurfaceTokens.auroraAmber(for: colorScheme).opacity(0.94), location: 0.78),
+                                .init(color: CNSurfaceTokens.auroraRose(for: colorScheme).opacity(0.84), location: 0.89),
+                                .init(color: CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.28), location: 1.00)
                             ],
                             center: .center,
                             angle: beamAngle
                         ),
-                        lineWidth: 1.5
+                        lineWidth: 2.0
+                    )
+                    .allowsHitTesting(false)
+            } else if visualSkin == .cosmic && (gate.isLive || syntheticTime != nil) && !isReduced {
+                Capsule()
+                    .strokeBorder(
+                        AngularGradient(
+                            stops: [
+                                .init(color: CNSurfaceTokens.cosmicCopperGlow.opacity(0.28), location: 0.00),
+                                .init(color: CNSurfaceTokens.cosmicAmberGold.opacity(0.88), location: 0.24),
+                                .init(color: CNSurfaceTokens.cosmicChampagne.opacity(0.96), location: 0.36),
+                                .init(color: CNSurfaceTokens.cosmicAmberGold.opacity(0.72), location: 0.56),
+                                .init(color: CNSurfaceTokens.cosmicCopperGlow.opacity(0.28), location: 1.00)
+                            ],
+                            center: .center,
+                            angle: beamAngle
+                        ),
+                        lineWidth: 1.35
                     )
                     .allowsHitTesting(false)
             } else {
                 Capsule()
-                    .strokeBorder(CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.35), lineWidth: 1)
+                    .strokeBorder(
+                        (visualSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold : CNSurfaceTokens.auroraIce(for: colorScheme)).opacity(0.35),
+                        lineWidth: 1
+                    )
                     .allowsHitTesting(false)
             }
         }
@@ -284,7 +341,18 @@ struct ActivityIsland: View {
     }
 
     private func splitScramblePath(_ raw: String, frame: Int) -> (String, String) {
-        let trimmed = raw.count > 22 ? "…/" + String(raw.suffix(20)) : raw
+        let trimmed: String
+        if raw.count > 24 {
+            let comps = raw.split(separator: "/").map(String.init)
+            if comps.count >= 2 {
+                let tailTwo = comps.suffix(2).joined(separator: "/")
+                trimmed = "…/" + (tailTwo.count > 22 ? String(tailTwo.suffix(22)) : tailTwo)
+            } else {
+                trimmed = "…/" + String(raw.suffix(20))
+            }
+        } else {
+            trimmed = raw
+        }
         guard trimmed.count > 4 else { return (trimmed, "") }
         let prefix = String(trimmed.dropLast(4))
         if !gate.isLive || isReduced {

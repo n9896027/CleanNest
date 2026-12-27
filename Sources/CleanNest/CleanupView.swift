@@ -173,7 +173,7 @@ struct CleanupView: View {
         return VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 16) {
                         cleanupHeroStage
 
                         CleanupProgressStrip()
@@ -442,10 +442,10 @@ struct CleanupView: View {
                     .frame(minWidth: 0, maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
                     .padding(.horizontal, CNTheme.pagePadding)
                     .padding(.top, 10)
-                    .padding(.bottom, 136)
+                    .padding(.bottom, 144)
                 }
                 .frame(minWidth: 0, maxWidth: .infinity)
-                .cnFloatingNavScrollMask()
+                .cnFloatingNavScrollMask(topFadeHeight: 14, clearZoneHeight: 88, fadeHeight: 56)
                 .onAppear {
                     store.refreshCleanupExecutionLedgerPresence()
                     if let target = store.requestedSnapshotScrollTarget {

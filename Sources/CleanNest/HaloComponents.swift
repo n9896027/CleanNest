@@ -65,7 +65,7 @@ struct CNAkoyaPearlOrb: View {
                         Circle()
                             .fill(
                                 LinearGradient(
-                                    colors: [Color.white.opacity(0.24), .clear, Color(red: 0.42, green: 0.52, blue: 0.62).opacity(0.18)],
+                                    colors: [Color.white.opacity(0.24), .clear, Color(red: 0.42, green: 0.52, blue: 0.62).cosmicWarm(Color(red: 0.620, green: 0.503, blue: 0.420)).opacity(0.18)],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
@@ -149,8 +149,8 @@ struct CNHaloToggleStyle: ToggleStyle {
                             isOn
                                 ? LinearGradient(
                                     colors: [
-                                        Color(red: 0.176, green: 0.831, blue: 0.749), // #2DD4BF
-                                        Color(red: 0.220, green: 0.741, blue: 0.973)  // #38BDF8
+                                        Color(red: 0.176, green: 0.831, blue: 0.749).cosmicWarm(Color(red: 0.831, green: 0.627, blue: 0.449)), // #2DD4BF
+                                        Color(red: 0.220, green: 0.741, blue: 0.973).cosmicWarm(Color(red: 0.973, green: 0.734, blue: 0.525))  // #38BDF8
                                     ],
                                     startPoint: .leading,
                                     endPoint: .trailing
@@ -167,7 +167,7 @@ struct CNHaloToggleStyle: ToggleStyle {
                         .overlay(
                             Capsule().strokeBorder(
                                 isOn
-                                    ? Color(red: 0.569, green: 0.945, blue: 0.910).opacity(0.72)
+                                    ? Color(red: 0.569, green: 0.945, blue: 0.910).cosmicWarm(Color(red: 0.945, green: 0.744, blue: 0.569)).opacity(0.72)
                                     : Color.white.opacity(0.16),
                                 lineWidth: 1.0
                             )
@@ -178,8 +178,8 @@ struct CNHaloToggleStyle: ToggleStyle {
                             isOn
                                 ? LinearGradient(
                                     colors: [
-                                        Color(red: 0.051, green: 0.580, blue: 0.533), // #0D9488
-                                        Color(red: 0.008, green: 0.518, blue: 0.780)  // #0284C7
+                                        Color(red: 0.051, green: 0.580, blue: 0.533).cosmicWarm(Color(red: 0.580, green: 0.424, blue: 0.313)), // #0D9488
+                                        Color(red: 0.008, green: 0.518, blue: 0.780).cosmicWarm(Color(red: 0.780, green: 0.571, blue: 0.421))  // #0284C7
                                     ],
                                     startPoint: .leading,
                                     endPoint: .trailing
@@ -196,7 +196,7 @@ struct CNHaloToggleStyle: ToggleStyle {
                         .overlay(
                             Capsule().strokeBorder(
                                 isOn
-                                    ? Color(red: 0.043, green: 0.455, blue: 0.460).opacity(0.45)
+                                    ? Color(red: 0.043, green: 0.455, blue: 0.460).cosmicWarm(Color(red: 0.460, green: 0.326, blue: 0.230)).opacity(0.45)
                                     : Color(red: 0.330, green: 0.310, blue: 0.285).opacity(0.32),
                                 lineWidth: 1.0
                             )
@@ -235,8 +235,8 @@ struct CNHaloToggleStyle: ToggleStyle {
             .shadow(
                 color: (isOn && isEnabled)
                     ? (isDark
-                        ? Color(red: 0.176, green: 0.831, blue: 0.749).opacity(0.32)
-                        : Color(red: 0.051, green: 0.580, blue: 0.533).opacity(0.20))
+                        ? Color(red: 0.176, green: 0.831, blue: 0.749).cosmicWarm(Color(red: 0.831, green: 0.627, blue: 0.449)).opacity(0.32)
+                        : Color(red: 0.051, green: 0.580, blue: 0.533).cosmicWarm(Color(red: 0.580, green: 0.424, blue: 0.313)).opacity(0.20))
                     : .clear,
                 radius: 6,
                 y: 1.5
@@ -441,12 +441,12 @@ struct CNSpectrumAllocationBar: View {
         if hasCandidate {
             return isDark
                 ? LinearGradient(
-                    colors: [Color(red: 0.22, green: 0.27, blue: 0.38), Color(red: 0.22, green: 0.58, blue: 0.78)],
+                    colors: [Color(red: 0.22, green: 0.27, blue: 0.38).cosmicWarm(Color(red: 0.380, green: 0.287, blue: 0.220)), Color(red: 0.22, green: 0.58, blue: 0.78).cosmicWarm(Color(red: 0.780, green: 0.571, blue: 0.421))],
                     startPoint: .leading,
                     endPoint: .trailing
                 )
                 : LinearGradient(
-                    colors: [Color(red: 0.62, green: 0.66, blue: 0.73), Color(red: 0.50, green: 0.65, blue: 0.74)],
+                    colors: [Color(red: 0.62, green: 0.66, blue: 0.73), Color(red: 0.50, green: 0.65, blue: 0.74).cosmicWarm(Color(red: 0.740, green: 0.600, blue: 0.500))],
                     startPoint: .leading,
                     endPoint: .trailing
                 )
@@ -460,10 +460,10 @@ struct CNSpectrumAllocationBar: View {
         if isDark {
             return LinearGradient(
                 colors: [
-                    Color(red: 0.22, green: 0.68, blue: 0.88),
-                    Color(red: 0.47, green: 0.89, blue: 0.98),
+                    Color(red: 0.22, green: 0.68, blue: 0.88).cosmicWarm(Color(red: 0.880, green: 0.664, blue: 0.475)),
+                    Color(red: 0.47, green: 0.89, blue: 0.98).cosmicWarm(Color(red: 0.980, green: 0.740, blue: 0.529)),
                     Color(red: 1.00, green: 0.48, blue: 0.35),
-                    Color(red: 0.22, green: 0.74, blue: 0.97)
+                    Color(red: 0.22, green: 0.74, blue: 0.97).cosmicWarm(Color(red: 0.970, green: 0.732, blue: 0.524))
                 ],
                 startPoint: .leading,
                 endPoint: .trailing
@@ -471,10 +471,10 @@ struct CNSpectrumAllocationBar: View {
         } else {
             return LinearGradient(
                 colors: [
-                    Color(red: 0.48, green: 0.75, blue: 0.85),
+                    Color(red: 0.48, green: 0.75, blue: 0.85).cosmicWarm(Color(red: 0.850, green: 0.653, blue: 0.480)),
                     Color(red: 0.949, green: 0.710, blue: 0.792),
                     Color(red: 0.961, green: 0.745, blue: 0.620),
-                    Color(red: 0.514, green: 0.808, blue: 0.898)
+                    Color(red: 0.514, green: 0.808, blue: 0.898).cosmicWarm(Color(red: 0.898, green: 0.693, blue: 0.514))
                 ],
                 startPoint: .leading,
                 endPoint: .trailing

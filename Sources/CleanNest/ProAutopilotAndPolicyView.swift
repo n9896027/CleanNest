@@ -24,7 +24,7 @@ private struct CNProWatermarkSlider: View {
         let isDark = colorScheme == .dark
         let fillColor: Color = isWarning
             ? CNTheme.warning
-            : (isDark ? Color(red: 0.220, green: 0.741, blue: 0.973) : CNTheme.accentStrong)
+            : (isDark ? Color(red: 0.220, green: 0.741, blue: 0.973).cosmicWarm(Color(red: 0.973, green: 0.734, blue: 0.525)) : CNTheme.accentStrong)
         let trackBg: Color = isDark
             ? Color.white.opacity(0.16)
             : Color(red: 0.706, green: 0.690, blue: 0.663)
@@ -913,7 +913,7 @@ struct ProAIRigCardCanvas: View {
     }
 
     private var accentColor: Color {
-        isDark ? Color(red: 0.259, green: 0.757, blue: 0.969) : Color(red: 0.133, green: 0.408, blue: 0.569)
+        isDark ? Color(red: 0.259, green: 0.757, blue: 0.969).cosmicWarm(Color(red: 0.969, green: 0.731, blue: 0.523)) : Color(red: 0.133, green: 0.408, blue: 0.569).cosmicWarm(Color(red: 0.569, green: 0.416, blue: 0.307))
     }
 
     private var warmTitaniumAccent: Color {
@@ -1005,8 +1005,8 @@ struct ProAIRigCardCanvas: View {
             // Subtle optical prism sheen corners
             RadialGradient(
                 colors: isDark
-                    ? [Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.16), Color.clear]
-                    : [Color(red: 0.52, green: 0.81, blue: 0.90).opacity(0.20), Color.clear],
+                    ? [Color(red: 0.22, green: 0.74, blue: 0.97).cosmicWarm(Color(red: 0.970, green: 0.732, blue: 0.524)).opacity(0.16), Color.clear]
+                    : [Color(red: 0.52, green: 0.81, blue: 0.90).cosmicWarm(Color(red: 0.900, green: 0.697, blue: 0.520)).opacity(0.20), Color.clear],
                 center: .topTrailing,
                 startRadius: 16,
                 endRadius: 340
@@ -1015,7 +1015,7 @@ struct ProAIRigCardCanvas: View {
 
             RadialGradient(
                 colors: isDark
-                    ? [Color(red: 0.45, green: 0.65, blue: 0.98).opacity(0.10), Color.clear]
+                    ? [Color(red: 0.45, green: 0.65, blue: 0.98).cosmicWarm(Color(red: 0.980, green: 0.740, blue: 0.529)).opacity(0.10), Color.clear]
                     : [Color(red: 0.95, green: 0.72, blue: 0.68).opacity(0.14), Color.clear],
                 center: .bottomLeading,
                 startRadius: 16,
@@ -1113,8 +1113,8 @@ struct ProAIRigCardCanvas: View {
                                     ? AnyShapeStyle(
                                         LinearGradient(
                                             colors: isDark
-                                                ? [Color(red: 0.125, green: 0.565, blue: 0.825), Color(red: 0.220, green: 0.741, blue: 0.973)]
-                                                : [Color(red: 0.125, green: 0.388, blue: 0.549), Color(red: 0.176, green: 0.506, blue: 0.686)],
+                                                ? [Color(red: 0.125, green: 0.565, blue: 0.825).cosmicWarm(Color(red: 0.825, green: 0.623, blue: 0.446)), Color(red: 0.220, green: 0.741, blue: 0.973).cosmicWarm(Color(red: 0.973, green: 0.734, blue: 0.525))]
+                                                : [Color(red: 0.125, green: 0.388, blue: 0.549).cosmicWarm(Color(red: 0.549, green: 0.389, blue: 0.275)), Color(red: 0.176, green: 0.506, blue: 0.686).cosmicWarm(Color(red: 0.686, green: 0.502, blue: 0.370))],
                                             startPoint: .leading,
                                             endPoint: .trailing
                                         )

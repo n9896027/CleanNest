@@ -1665,7 +1665,7 @@ private struct DiskTreemapView: View {
                             legend("可再生成", color: CNTheme.accent)
                             legend("需逐项确认", color: CNTheme.warning)
                             legend("用户内容", color: CNTheme.cyan)
-                            legend("受保护/未知", color: Color(red: 0.24, green: 0.31, blue: 0.42))
+                            legend("受保护/未知", color: Color(red: 0.24, green: 0.31, blue: 0.42).cosmicWarm(Color(red: 0.420, green: 0.315, blue: 0.240)))
                         }
                     } else {
                         HStack(spacing: 12) {
@@ -1820,7 +1820,7 @@ private struct DiskTreemapView: View {
         case .userContent, .cloudDocuments:
             return CNTheme.cyan
         case .appSandboxData, .appSupportData, .systemData, .unknown:
-            return Color(red: 0.24, green: 0.31, blue: 0.42)
+            return Color(red: 0.24, green: 0.31, blue: 0.42).cosmicWarm(Color(red: 0.420, green: 0.315, blue: 0.240))
         }
     }
 
@@ -3011,10 +3011,10 @@ private struct DiskLedgerListRow: View {
         case .virtualMachinesAndContainers: return CNTheme.cyan
         case .developmentAndAgents: return Color.orange
         case .downloadsAndInstallers: return CNTheme.warning
-        case .cachesAndTemporary: return Color.teal
-        case .cloudAndSync: return Color.blue
+        case .cachesAndTemporary: return Color.teal.cosmicWarm(CNSurfaceTokens.cosmicCopperGlow)
+        case .cloudAndSync: return Color.blue.cosmicWarm(Color(red: 0.800, green: 0.560, blue: 0.380))
         case .logsAndDiagnostics: return Color.gray
-        case .systemAndShared: return Color.teal
+        case .systemAndShared: return Color.teal.cosmicWarm(Color(red: 0.620, green: 0.470, blue: 0.360))
         case .unknown: return CNTheme.warning
         }
     }

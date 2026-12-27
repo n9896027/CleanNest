@@ -182,12 +182,12 @@ struct ProCockpitView: View {
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(.horizontal, CNTheme.pagePadding)
-            .padding(.top, 14)
-            .padding(.bottom, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
 
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: store.selectedProSection == .modelVaultLens ? 10 : 14) {
                         PageHeader(
                             title: "Pro 工作台",
                             subtitle: liveOpportunitySubtitle,
@@ -201,7 +201,9 @@ struct ProCockpitView: View {
                                 .id("pro-license-banner")
                         }
 
-                        auroraSkinShowcaseStrip
+                        if store.selectedProSection != .modelVaultLens {
+                            auroraSkinShowcaseStrip
+                        }
 
                         if let message = store.proActionMessage, !message.isEmpty {
                             proFeedbackStrip(message: message, isWarning: store.proActionMessageIsWarning)
@@ -220,10 +222,14 @@ struct ProCockpitView: View {
                     }
                     .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
                     .padding(.horizontal, CNTheme.pagePadding)
-                    .padding(.top, 10)
+                    .padding(.top, 6)
                     .padding(.bottom, 136)
                 }
-                .cnFloatingNavScrollMask(topFadeHeight: 14)
+                .cnFloatingNavScrollMask(
+                    topFadeHeight: 14,
+                    clearZoneHeight: store.selectedProSection == .modelVaultLens ? 74 : 76,
+                    fadeHeight: store.selectedProSection == .modelVaultLens ? 34 : 46
+                )
                 .background {
                     MotionSurface(enabled: store.selection == .proCockpit && store.isMainWindowVisible
                                   && store.selectedProSection == .turboAndTelemetry) { state in
@@ -444,12 +450,12 @@ struct ProCockpitView: View {
             ledgerStatChip(
                 labelKey: "可零损去重空间",
                 value: dedupBytes > 0 ? CleanNestFormatting.bytes(dedupBytes) : CNL10n.string("待扫描"),
-                tint: CNTheme.success
+                tint: CNTheme.success(for: visualSkin)
             )
             ledgerStatChip(
                 labelKey: bwReading.labelKey,
                 value: bwReading.formattedValue,
-                tint: CNTheme.mint
+                tint: CNTheme.accentSecondary(for: visualSkin)
             )
         }
     }
@@ -558,12 +564,12 @@ struct ProCockpitView: View {
             ledgerStatChip(
                 labelKey: "累计收割孤儿进程",
                 value: "\(ledger.cumulativeOrphansReapedCount)",
-                tint: CNTheme.cyan
+                tint: CNTheme.accent(for: visualSkin)
             )
             ledgerStatChip(
                 labelKey: "热护航稳频时长",
                 value: steadyText,
-                tint: CNTheme.mint
+                tint: CNTheme.accentSecondary(for: visualSkin)
             )
         }
     }
@@ -603,36 +609,34 @@ struct ProCockpitView: View {
         }
     }
 
-    // MARK: - Aurora Optical Glass Skin Perk & Try-On Strip
+    // MARK: - Cosmic Sovereign Hybrid Film Plate Perk & Try-On Strip
 
     private var auroraSkinShowcaseStrip: some View {
-        let isPreviewing = store.isShowingAuroraTryOnBanner
-        let isAuroraActive = (store.effectiveVisualSkin == .aurora)
+        let isPreviewing = store.isShowingCosmicTryOnBanner
+        let isCosmicActive = (store.effectiveVisualSkin == .cosmic)
+        let stripAccent: Color = {
+            switch visualSkin {
+            case .classic: return CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+            case .aurora: return CNSurfaceTokens.auroraIce(for: colorScheme)
+            case .cosmic: return CNSurfaceTokens.cosmicAmberGold
+            }
+        }()
         return HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(
-                        (visualSkin == .classic
-                            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
-                            : CNSurfaceTokens.auroraIce(for: colorScheme))
-                        .opacity(colorScheme == .dark ? 0.18 : 0.12)
-                    )
+                    .fill(stripAccent.opacity(colorScheme == .dark ? 0.18 : 0.12))
                     .frame(width: 34, height: 34)
                 Image(systemName: "sparkles")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(
-                        visualSkin == .classic
-                            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
-                            : CNSurfaceTokens.auroraIce(for: colorScheme)
-                    )
+                    .foregroundStyle(stripAccent)
             }
             VStack(alignment: .leading, spacing: 2.5) {
                 HStack(spacing: 7) {
-                    Text(CNL10n.string("Aurora 极光光学玻璃皮肤"))
+                    Text(CNL10n.string("星海鲲鹏 Cosmic Sovereign 旗舰皮肤"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
                     StatusPill(
-                        text: isUnlocked ? "Pro 已解锁" : (isPreviewing ? "试穿中" : "Pro 权益"),
+                        text: isUnlocked ? "Pro 已解锁" : (isPreviewing ? "试穿中" : "Pro 专享"),
                         symbol: nil,
                         style: isUnlocked || isPreviewing ? .success : .neutral,
                         showDot: false
@@ -640,8 +644,8 @@ struct ProCockpitView: View {
                 }
                 Text(
                     isUnlocked
-                        ? CNL10n.string("已永久解锁黑曜夜光谱与暖白瓷光学玻璃皮肤，可随时在经典清晰与极光玻璃间切换。")
-                        : CNL10n.string("包含黑曜夜光谱 / 暖白瓷光学玻璃与原生 Metal 极光核心；未激活许可也可先全站试穿，满意后再离线买断解锁。")
+                        ? CNL10n.string("已永久解锁星海鲲鹏电影级外观；经典与极光外观也可随时切换。")
+                        : CNL10n.string("经典与极光外观永久免费；星海鲲鹏为 Pro 专属电影级外观，可先免费体验。")
                 )
                 .font(.system(size: 11.5))
                 .foregroundStyle(mutedCaptionColor)
@@ -649,20 +653,20 @@ struct ProCockpitView: View {
             }
             Spacer(minLength: 8)
             if isUnlocked {
-                Button(CNL10n.string(isAuroraActive ? "切换经典皮肤" : "启用极光皮肤")) {
-                    store.selectVisualSkin(isAuroraActive ? .classic : .aurora)
+                Button(CNL10n.string(isCosmicActive ? "切换 v20 极光" : "启用星海鲲鹏")) {
+                    store.selectVisualSkin(isCosmicActive ? .aurora : .cosmic)
                 }
                 .cnSecondaryGlassButton(size: .small)
                 .fixedSize(horizontal: true, vertical: false)
             } else if isPreviewing {
                 Button(CNL10n.string("退出试穿")) {
-                    store.exitAuroraPreview()
+                    store.exitCosmicPreview()
                 }
                 .cnSecondaryGlassButton(size: .small)
                 .fixedSize(horizontal: true, vertical: false)
             } else {
-                Button(CNL10n.string("试穿极光皮肤")) {
-                    store.startAuroraPreview()
+                Button(CNL10n.string("免费试穿星海鲲鹏")) {
+                    store.startCosmicPreview()
                 }
                 .cnPrimaryAuroraButton(size: .small)
                 .fixedSize(horizontal: true, vertical: false)
@@ -706,7 +710,7 @@ struct ProCockpitView: View {
                             if isSelected {
                                 if isClassic {
                                     Capsule()
-                                        .fill(isDark ? Color(red: 0.133, green: 0.153, blue: 0.212) : Color.white)
+                                        .fill(isDark ? Color(red: 0.133, green: 0.153, blue: 0.212).cosmicWarm(Color(red: 0.212, green: 0.166, blue: 0.133)) : Color.white)
                                         .shadow(
                                             color: isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.06),
                                             radius: 3,
@@ -826,7 +830,7 @@ struct ProCockpitView: View {
         HStack(spacing: 9) {
             Image(systemName: isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .font(.system(size: 13))
-                .foregroundStyle(isWarning ? CNTheme.warning : CNTheme.success)
+                .foregroundStyle(isWarning ? CNTheme.warning : CNTheme.success(for: visualSkin))
             Text(verbatim: message)
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(.primary)
@@ -845,12 +849,12 @@ struct ProCockpitView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background(
-            (isWarning ? CNTheme.warning : CNTheme.success).opacity(colorScheme == .dark ? 0.14 : 0.09),
+            (isWarning ? CNTheme.warning : CNTheme.success(for: visualSkin)).opacity(colorScheme == .dark ? 0.14 : 0.09),
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke((isWarning ? CNTheme.warning : CNTheme.success).opacity(0.32), lineWidth: 0.7)
+                .stroke((isWarning ? CNTheme.warning : CNTheme.success(for: visualSkin)).opacity(0.32), lineWidth: 0.7)
         )
     }
 }
@@ -929,7 +933,7 @@ private struct ProTurboAndTelemetryView: View {
             title: "热功耗实时状态与温控",
             symbol: "fan",
             prominence: .standard,
-            tint: store.thermalEscortActive ? CNTheme.warning : CNTheme.cyan
+            tint: store.thermalEscortActive ? CNTheme.warning : CNTheme.accent(for: visualSkin)
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 14) {
@@ -1175,8 +1179,8 @@ private struct ProTurboAndTelemetryView: View {
             fillColor = isDark ? CNTheme.haloCyan.opacity(0.24) : CNTheme.accent.opacity(0.18)
             fgColor = isDark ? CNTheme.haloCyan : CNTheme.accentStrong
         } else if comfortable {
-            fillColor = CNTheme.success.opacity(isDark ? 0.16 : 0.11)
-            fgColor = CNTheme.success
+            fillColor = CNTheme.success(for: visualSkin).opacity(isDark ? 0.16 : 0.11)
+            fgColor = CNTheme.success(for: visualSkin)
         } else if tight {
             fillColor = CNTheme.warning.opacity(isDark ? 0.14 : 0.11)
             fgColor = CNTheme.warning
@@ -1355,13 +1359,13 @@ private struct ProTurboAndTelemetryView: View {
         return SurfaceCard(
             title: "Apple Silicon DRAM 带宽与桌面遥测胶囊",
             symbol: "waveform.path.ecg.rectangle",
-            tint: CNTheme.cyan
+            tint: CNTheme.accent(for: visualSkin)
         ) {
             VStack(alignment: .leading, spacing: 11) {
                 if let bw {
                     HStack(spacing: 10) {
-                        bwStatBox(labelKey: "读取带宽", value: String(format: "%.1f GB/s", bw.readGBps), tint: CNTheme.cyan)
-                        bwStatBox(labelKey: "写入带宽", value: String(format: "%.1f GB/s", bw.writeGBps), tint: CNTheme.mint)
+                        bwStatBox(labelKey: "读取带宽", value: String(format: "%.1f GB/s", bw.readGBps), tint: CNTheme.accent(for: visualSkin))
+                        bwStatBox(labelKey: "写入带宽", value: String(format: "%.1f GB/s", bw.writeGBps), tint: CNTheme.accentSecondary(for: visualSkin))
                         bwStatBox(labelKey: "实时总计", value: String(format: "%.1f GB/s", bw.totalGBps), tint: CNTheme.accent)
                     }
 
@@ -1383,7 +1387,7 @@ private struct ProTurboAndTelemetryView: View {
                                     Capsule()
                                         .fill(
                                             LinearGradient(
-                                                colors: [CNTheme.cyan, CNTheme.accent, CNTheme.mint],
+                                                colors: [CNTheme.accent(for: visualSkin), CNTheme.accent, CNTheme.accentSecondary(for: visualSkin)],
                                                 startPoint: .leading,
                                                 endPoint: .trailing
                                             )
@@ -1497,7 +1501,7 @@ private struct ProTurboAndTelemetryView: View {
         return SurfaceCard(
             title: "内核 Wired VRAM 防砖护栏（只读）",
             symbol: "memorychip",
-            tint: CNTheme.mint
+            tint: CNTheme.accentSecondary(for: visualSkin)
         ) {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 8) {
@@ -1515,7 +1519,7 @@ private struct ProTurboAndTelemetryView: View {
                     bwStatBox(
                         labelKey: "推荐安全上限",
                         value: "\(rec.recommendedWiredLimitMB) MB",
-                        tint: CNTheme.success
+                        tint: CNTheme.success(for: visualSkin)
                     )
                     bwStatBox(
                         labelKey: "内核防砖保留底线",

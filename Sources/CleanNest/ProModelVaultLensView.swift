@@ -93,20 +93,20 @@ struct ProModelVaultLensView: View {
         if visualSkin == .classic {
             // Classic matte high-distinction qualitative utility palette (strictly zero purple H ∈ [260°, 310°]).
             let classicDark: [AuroraArcPalette] = [
-                AuroraArcPalette(start: Color(red: 0.055, green: 0.647, blue: 0.914), end: Color(red: 0.055, green: 0.647, blue: 0.914), rim: Color(red: 0.220, green: 0.741, blue: 0.973), swatch: Color(red: 0.055, green: 0.647, blue: 0.914)), // Sky Blue
-                AuroraArcPalette(start: Color(red: 0.078, green: 0.722, blue: 0.569), end: Color(red: 0.078, green: 0.722, blue: 0.569), rim: Color(red: 0.204, green: 0.827, blue: 0.600), swatch: Color(red: 0.078, green: 0.722, blue: 0.569)), // Utility Emerald
+                AuroraArcPalette(start: Color(red: 0.055, green: 0.647, blue: 0.914).cosmicWarm(Color(red: 0.914, green: 0.690, blue: 0.494)), end: Color(red: 0.055, green: 0.647, blue: 0.914).cosmicWarm(Color(red: 0.914, green: 0.690, blue: 0.494)), rim: Color(red: 0.220, green: 0.741, blue: 0.973).cosmicWarm(Color(red: 0.973, green: 0.734, blue: 0.525)), swatch: Color(red: 0.055, green: 0.647, blue: 0.914).cosmicWarm(Color(red: 0.914, green: 0.690, blue: 0.494))), // Sky Blue
+                AuroraArcPalette(start: Color(red: 0.078, green: 0.722, blue: 0.569).cosmicWarm(Color(red: 0.722, green: 0.528, blue: 0.390)), end: Color(red: 0.078, green: 0.722, blue: 0.569).cosmicWarm(Color(red: 0.722, green: 0.528, blue: 0.390)), rim: Color(red: 0.204, green: 0.827, blue: 0.600), swatch: Color(red: 0.078, green: 0.722, blue: 0.569).cosmicWarm(Color(red: 0.722, green: 0.528, blue: 0.390))), // Utility Emerald
                 AuroraArcPalette(start: Color(red: 0.922, green: 0.620, blue: 0.165), end: Color(red: 0.922, green: 0.620, blue: 0.165), rim: Color(red: 0.984, green: 0.749, blue: 0.286), swatch: Color(red: 0.922, green: 0.620, blue: 0.165)), // Matte Amber
-                AuroraArcPalette(start: Color(red: 0.231, green: 0.510, blue: 0.867), end: Color(red: 0.231, green: 0.510, blue: 0.867), rim: Color(red: 0.420, green: 0.651, blue: 0.941), swatch: Color(red: 0.231, green: 0.510, blue: 0.867)), // Steel Blue
+                AuroraArcPalette(start: Color(red: 0.231, green: 0.510, blue: 0.867).cosmicWarm(Color(red: 0.867, green: 0.654, blue: 0.468)), end: Color(red: 0.231, green: 0.510, blue: 0.867).cosmicWarm(Color(red: 0.867, green: 0.654, blue: 0.468)), rim: Color(red: 0.420, green: 0.651, blue: 0.941).cosmicWarm(Color(red: 0.941, green: 0.710, blue: 0.508)), swatch: Color(red: 0.231, green: 0.510, blue: 0.867).cosmicWarm(Color(red: 0.867, green: 0.654, blue: 0.468))), // Steel Blue
                 AuroraArcPalette(start: Color(red: 0.863, green: 0.420, blue: 0.369), end: Color(red: 0.863, green: 0.420, blue: 0.369), rim: Color(red: 0.941, green: 0.541, blue: 0.490), swatch: Color(red: 0.863, green: 0.420, blue: 0.369)), // Terracotta Coral
-                AuroraArcPalette(start: Color(red: 0.180, green: 0.690, blue: 0.745), end: Color(red: 0.180, green: 0.690, blue: 0.745), rim: Color(red: 0.353, green: 0.804, blue: 0.855), swatch: Color(red: 0.180, green: 0.690, blue: 0.745))  // Slate Teal
+                AuroraArcPalette(start: Color(red: 0.180, green: 0.690, blue: 0.745).cosmicWarm(Color(red: 0.745, green: 0.545, blue: 0.402)), end: Color(red: 0.180, green: 0.690, blue: 0.745).cosmicWarm(Color(red: 0.745, green: 0.545, blue: 0.402)), rim: Color(red: 0.353, green: 0.804, blue: 0.855).cosmicWarm(Color(red: 0.855, green: 0.645, blue: 0.462)), swatch: Color(red: 0.180, green: 0.690, blue: 0.745).cosmicWarm(Color(red: 0.745, green: 0.545, blue: 0.402)))  // Slate Teal
             ]
             let classicLight: [AuroraArcPalette] = [
-                AuroraArcPalette(start: Color(red: 0.008, green: 0.518, blue: 0.780), end: Color(red: 0.008, green: 0.518, blue: 0.780), rim: Color(red: 0.055, green: 0.647, blue: 0.914), swatch: Color(red: 0.008, green: 0.518, blue: 0.780)),
-                AuroraArcPalette(start: Color(red: 0.059, green: 0.533, blue: 0.420), end: Color(red: 0.059, green: 0.533, blue: 0.420), rim: Color(red: 0.078, green: 0.722, blue: 0.569), swatch: Color(red: 0.059, green: 0.533, blue: 0.420)),
+                AuroraArcPalette(start: Color(red: 0.008, green: 0.518, blue: 0.780).cosmicWarm(Color(red: 0.780, green: 0.571, blue: 0.421)), end: Color(red: 0.008, green: 0.518, blue: 0.780).cosmicWarm(Color(red: 0.780, green: 0.571, blue: 0.421)), rim: Color(red: 0.055, green: 0.647, blue: 0.914).cosmicWarm(Color(red: 0.914, green: 0.690, blue: 0.494)), swatch: Color(red: 0.008, green: 0.518, blue: 0.780).cosmicWarm(Color(red: 0.780, green: 0.571, blue: 0.421))),
+                AuroraArcPalette(start: Color(red: 0.059, green: 0.533, blue: 0.420).cosmicWarm(Color(red: 0.533, green: 0.378, blue: 0.267)), end: Color(red: 0.059, green: 0.533, blue: 0.420).cosmicWarm(Color(red: 0.533, green: 0.378, blue: 0.267)), rim: Color(red: 0.078, green: 0.722, blue: 0.569).cosmicWarm(Color(red: 0.722, green: 0.528, blue: 0.390)), swatch: Color(red: 0.059, green: 0.533, blue: 0.420).cosmicWarm(Color(red: 0.533, green: 0.378, blue: 0.267))),
                 AuroraArcPalette(start: Color(red: 0.749, green: 0.451, blue: 0.055), end: Color(red: 0.749, green: 0.451, blue: 0.055), rim: Color(red: 0.878, green: 0.569, blue: 0.125), swatch: Color(red: 0.749, green: 0.451, blue: 0.055)),
-                AuroraArcPalette(start: Color(red: 0.157, green: 0.388, blue: 0.690), end: Color(red: 0.157, green: 0.388, blue: 0.690), rim: Color(red: 0.251, green: 0.510, blue: 0.820), swatch: Color(red: 0.157, green: 0.388, blue: 0.690)),
+                AuroraArcPalette(start: Color(red: 0.157, green: 0.388, blue: 0.690).cosmicWarm(Color(red: 0.690, green: 0.505, blue: 0.373)), end: Color(red: 0.157, green: 0.388, blue: 0.690).cosmicWarm(Color(red: 0.690, green: 0.505, blue: 0.373)), rim: Color(red: 0.251, green: 0.510, blue: 0.820).cosmicWarm(Color(red: 0.820, green: 0.619, blue: 0.443)), swatch: Color(red: 0.157, green: 0.388, blue: 0.690).cosmicWarm(Color(red: 0.690, green: 0.505, blue: 0.373))),
                 AuroraArcPalette(start: Color(red: 0.733, green: 0.298, blue: 0.251), end: Color(red: 0.733, green: 0.298, blue: 0.251), rim: Color(red: 0.839, green: 0.412, blue: 0.365), swatch: Color(red: 0.733, green: 0.298, blue: 0.251)),
-                AuroraArcPalette(start: Color(red: 0.098, green: 0.510, blue: 0.561), end: Color(red: 0.098, green: 0.510, blue: 0.561), rim: Color(red: 0.176, green: 0.631, blue: 0.686), swatch: Color(red: 0.098, green: 0.510, blue: 0.561))
+                AuroraArcPalette(start: Color(red: 0.098, green: 0.510, blue: 0.561).cosmicWarm(Color(red: 0.561, green: 0.410, blue: 0.303)), end: Color(red: 0.098, green: 0.510, blue: 0.561).cosmicWarm(Color(red: 0.561, green: 0.410, blue: 0.303)), rim: Color(red: 0.176, green: 0.631, blue: 0.686).cosmicWarm(Color(red: 0.686, green: 0.502, blue: 0.370)), swatch: Color(red: 0.098, green: 0.510, blue: 0.561).cosmicWarm(Color(red: 0.561, green: 0.410, blue: 0.303)))
             ]
             let palettes = isDark ? classicDark : classicLight
             return palettes[index % palettes.count]
@@ -114,31 +114,31 @@ struct ProModelVaultLensView: View {
         let darkPalettes: [AuroraArcPalette] = [
             // 0: Emerald Aurora Teal (#2DD4BF -> #34D399)
             AuroraArcPalette(
-                start: Color(red: 0.176, green: 0.831, blue: 0.749),
+                start: Color(red: 0.176, green: 0.831, blue: 0.749).cosmicWarm(Color(red: 0.831, green: 0.627, blue: 0.449)),
                 end: Color(red: 0.204, green: 0.827, blue: 0.600),
-                rim: Color(red: 0.569, green: 0.945, blue: 0.890),
-                swatch: Color(red: 0.176, green: 0.831, blue: 0.749)
+                rim: Color(red: 0.569, green: 0.945, blue: 0.890).cosmicWarm(Color(red: 0.945, green: 0.744, blue: 0.569)),
+                swatch: Color(red: 0.176, green: 0.831, blue: 0.749).cosmicWarm(Color(red: 0.831, green: 0.627, blue: 0.449))
             ),
             // 1: Ice Aurora Blue (#38BDF8 -> #60A5FA)
             AuroraArcPalette(
-                start: Color(red: 0.220, green: 0.741, blue: 0.973),
-                end: Color(red: 0.376, green: 0.647, blue: 0.980),
-                rim: Color(red: 0.686, green: 0.894, blue: 1.000),
-                swatch: Color(red: 0.220, green: 0.741, blue: 0.973)
+                start: Color(red: 0.220, green: 0.741, blue: 0.973).cosmicWarm(Color(red: 0.973, green: 0.734, blue: 0.525)),
+                end: Color(red: 0.376, green: 0.647, blue: 0.980).cosmicWarm(Color(red: 0.980, green: 0.740, blue: 0.529)),
+                rim: Color(red: 0.686, green: 0.894, blue: 1.000).cosmicWarm(Color(red: 1.000, green: 0.833, blue: 0.686)),
+                swatch: Color(red: 0.220, green: 0.741, blue: 0.973).cosmicWarm(Color(red: 0.973, green: 0.734, blue: 0.525))
             ),
             // 2: Nebula Indigo (#60A5FA -> #818CF8, H=213..235)
             AuroraArcPalette(
-                start: Color(red: 0.376, green: 0.647, blue: 0.980),
-                end: Color(red: 0.506, green: 0.549, blue: 0.973),
-                rim: Color(red: 0.725, green: 0.757, blue: 1.000),
-                swatch: Color(red: 0.506, green: 0.549, blue: 0.973)
+                start: Color(red: 0.376, green: 0.647, blue: 0.980).cosmicWarm(Color(red: 0.980, green: 0.740, blue: 0.529)),
+                end: Color(red: 0.506, green: 0.549, blue: 0.973).cosmicWarm(Color(red: 0.973, green: 0.734, blue: 0.525)),
+                rim: Color(red: 0.725, green: 0.757, blue: 1.000).cosmicWarm(Color(red: 1.000, green: 0.853, blue: 0.725)),
+                swatch: Color(red: 0.506, green: 0.549, blue: 0.973).cosmicWarm(Color(red: 0.973, green: 0.734, blue: 0.525))
             ),
             // 3: Glacial Cyan (#22D3EE -> #38BDF8)
             AuroraArcPalette(
-                start: Color(red: 0.133, green: 0.827, blue: 0.933),
-                end: Color(red: 0.220, green: 0.741, blue: 0.973),
-                rim: Color(red: 0.620, green: 0.933, blue: 0.984),
-                swatch: Color(red: 0.133, green: 0.827, blue: 0.933)
+                start: Color(red: 0.133, green: 0.827, blue: 0.933).cosmicWarm(Color(red: 0.933, green: 0.704, blue: 0.504)),
+                end: Color(red: 0.220, green: 0.741, blue: 0.973).cosmicWarm(Color(red: 0.973, green: 0.734, blue: 0.525)),
+                rim: Color(red: 0.620, green: 0.933, blue: 0.984).cosmicWarm(Color(red: 0.984, green: 0.790, blue: 0.620)),
+                swatch: Color(red: 0.133, green: 0.827, blue: 0.933).cosmicWarm(Color(red: 0.933, green: 0.704, blue: 0.504))
             ),
             // 4: Restrained Twilight Rose Glow (H~342 deg, S<=0.44, isolated from blue/indigo)
             AuroraArcPalette(
@@ -150,7 +150,7 @@ struct ProModelVaultLensView: View {
             // 5: Aurora Mint (#34D399 -> #2DD4BF)
             AuroraArcPalette(
                 start: Color(red: 0.204, green: 0.827, blue: 0.600),
-                end: Color(red: 0.176, green: 0.831, blue: 0.749),
+                end: Color(red: 0.176, green: 0.831, blue: 0.749).cosmicWarm(Color(red: 0.831, green: 0.627, blue: 0.449)),
                 rim: Color(red: 0.620, green: 0.949, blue: 0.835),
                 swatch: Color(red: 0.204, green: 0.827, blue: 0.600)
             )
@@ -158,31 +158,31 @@ struct ProModelVaultLensView: View {
         let lightPalettes: [AuroraArcPalette] = [
             // 0: Celadon Glaze
             AuroraArcPalette(
-                start: Color(red: 0.122, green: 0.541, blue: 0.510),
-                end: Color(red: 0.165, green: 0.631, blue: 0.596),
-                rim: Color(red: 0.349, green: 0.749, blue: 0.718),
-                swatch: Color(red: 0.122, green: 0.541, blue: 0.510)
+                start: Color(red: 0.122, green: 0.541, blue: 0.510).cosmicWarm(Color(red: 0.541, green: 0.383, blue: 0.271)),
+                end: Color(red: 0.165, green: 0.631, blue: 0.596).cosmicWarm(Color(red: 0.631, green: 0.462, blue: 0.341)),
+                rim: Color(red: 0.349, green: 0.749, blue: 0.718).cosmicWarm(Color(red: 0.749, green: 0.548, blue: 0.404)),
+                swatch: Color(red: 0.122, green: 0.541, blue: 0.510).cosmicWarm(Color(red: 0.541, green: 0.383, blue: 0.271))
             ),
             // 1: Clear Sky Nacre
             AuroraArcPalette(
-                start: Color(red: 0.153, green: 0.510, blue: 0.722),
-                end: Color(red: 0.231, green: 0.604, blue: 0.816),
-                rim: Color(red: 0.471, green: 0.761, blue: 0.910),
-                swatch: Color(red: 0.153, green: 0.510, blue: 0.722)
+                start: Color(red: 0.153, green: 0.510, blue: 0.722).cosmicWarm(Color(red: 0.722, green: 0.528, blue: 0.390)),
+                end: Color(red: 0.231, green: 0.604, blue: 0.816).cosmicWarm(Color(red: 0.816, green: 0.616, blue: 0.441)),
+                rim: Color(red: 0.471, green: 0.761, blue: 0.910).cosmicWarm(Color(red: 0.910, green: 0.687, blue: 0.491)),
+                swatch: Color(red: 0.153, green: 0.510, blue: 0.722).cosmicWarm(Color(red: 0.722, green: 0.528, blue: 0.390))
             ),
             // 2: Pearl Indigo (H~229 deg, strictly safe)
             AuroraArcPalette(
-                start: Color(red: 0.357, green: 0.420, blue: 0.753),
-                end: Color(red: 0.431, green: 0.490, blue: 0.824),
-                rim: Color(red: 0.639, green: 0.682, blue: 0.918),
-                swatch: Color(red: 0.357, green: 0.420, blue: 0.753)
+                start: Color(red: 0.357, green: 0.420, blue: 0.753).cosmicWarm(Color(red: 0.753, green: 0.551, blue: 0.407)),
+                end: Color(red: 0.431, green: 0.490, blue: 0.824).cosmicWarm(Color(red: 0.824, green: 0.622, blue: 0.445)),
+                rim: Color(red: 0.639, green: 0.682, blue: 0.918).cosmicWarm(Color(red: 0.918, green: 0.769, blue: 0.639)),
+                swatch: Color(red: 0.357, green: 0.420, blue: 0.753).cosmicWarm(Color(red: 0.753, green: 0.551, blue: 0.407))
             ),
             // 3: Sky Celadon
             AuroraArcPalette(
-                start: Color(red: 0.184, green: 0.592, blue: 0.702),
-                end: Color(red: 0.267, green: 0.678, blue: 0.792),
-                rim: Color(red: 0.522, green: 0.816, blue: 0.894),
-                swatch: Color(red: 0.184, green: 0.592, blue: 0.702)
+                start: Color(red: 0.184, green: 0.592, blue: 0.702).cosmicWarm(Color(red: 0.702, green: 0.514, blue: 0.379)),
+                end: Color(red: 0.267, green: 0.678, blue: 0.792).cosmicWarm(Color(red: 0.792, green: 0.579, blue: 0.428)),
+                rim: Color(red: 0.522, green: 0.816, blue: 0.894).cosmicWarm(Color(red: 0.894, green: 0.696, blue: 0.522)),
+                swatch: Color(red: 0.184, green: 0.592, blue: 0.702).cosmicWarm(Color(red: 0.702, green: 0.514, blue: 0.379))
             ),
             // 4: Warm Pearl Rose (H~341 deg, S<=0.42)
             AuroraArcPalette(
@@ -209,13 +209,13 @@ struct ProModelVaultLensView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            lensAndInspectorCard
+                .id("pro-model-vault-lens")
             if !lensFocusOnly {
                 duplicateGroupsCard
                     .id("pro-model-vault-duplicates")
                 ProSameVolumeSpacePlanCard()
             }
-            lensAndInspectorCard
-                .id("pro-model-vault-lens")
             if !lensFocusOnly, let partials = report?.stalePartialArtifacts, !partials.isEmpty {
                 stalePartialsCard(partials)
             }
@@ -247,7 +247,7 @@ struct ProModelVaultLensView: View {
             prominence: .standard,
             tint: CNTheme.cyan
         ) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center, spacing: 10) {
                     breadcrumbBar
                     Spacer(minLength: 8)
@@ -269,15 +269,15 @@ struct ProModelVaultLensView: View {
 
                 if let report, !report.rootNodes.isEmpty {
                     ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .center, spacing: 22) {
+                        HStack(alignment: .center, spacing: 20) {
                             radialLensStage(report: report)
-                                .frame(width: 296, height: 296)
+                                .frame(width: 252, height: 252)
                             inspectorPanel(report: report)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 10) {
                             radialLensStage(report: report)
-                                .frame(width: 284, height: 284)
+                                .frame(width: 248, height: 248)
                                 .frame(maxWidth: .infinity, alignment: .center)
                             inspectorPanel(report: report)
                         }
@@ -458,6 +458,16 @@ struct ProModelVaultLensView: View {
             drawLensChamber(in: &context, center: c, geometry: geometry, isDark: isDark)
             drawLensTicks(in: &context, center: c, geometry: geometry, isDark: isDark)
             drawLensTracks(in: &context, center: c, geometry: geometry, isDark: isDark)
+            if visualSkin == .aurora {
+                drawPlanetaryRingOrbitalParticles(
+                    in: &context,
+                    center: c,
+                    geometry: geometry,
+                    slices: slices,
+                    highlightedID: highlightedID,
+                    isDark: isDark
+                )
+            }
             drawLensArcs(
                 in: &context,
                 center: c,
@@ -499,6 +509,88 @@ struct ProModelVaultLensView: View {
                     activateSlice(node)
                 }
             }
+        }
+    }
+
+    private func drawPlanetaryRingOrbitalParticles(
+        in context: inout GraphicsContext,
+        center: CGPoint,
+        geometry: RadialLensGeometry,
+        slices: [LensSlice],
+        highlightedID: String?,
+        isDark: Bool
+    ) {
+        let gold = isDark
+            ? Color(red: 1.00, green: 0.72, blue: 0.02)
+            : Color(red: 0.78, green: 0.50, blue: 0.06)
+        let cyan = CNSurfaceTokens.auroraIce(for: colorScheme)
+        let emerald = CNSurfaceTokens.auroraEmerald(for: colorScheme)
+
+        // Outer celestial mass-spectrometer orbit track & cardinal tick crosshairs
+        let orbitR = geometry.ring2Outer + 12
+        context.stroke(
+            Path(ellipseIn: CGRect(x: center.x - orbitR, y: center.y - orbitR, width: orbitR * 2, height: orbitR * 2)),
+            with: .color(cyan.opacity(isDark ? 0.24 : 0.20)),
+            style: StrokeStyle(lineWidth: 0.65, dash: [3, 4])
+        )
+        var crossPath = Path()
+        for idx in 0..<4 {
+            let a = Double(idx) * Double.pi * 0.5
+            let cA = CGFloat(Foundation.cos(a))
+            let sA = CGFloat(Foundation.sin(a))
+            crossPath.move(to: CGPoint(x: center.x + cA * (orbitR - 4), y: center.y + sA * (orbitR - 4)))
+            crossPath.addLine(to: CGPoint(x: center.x + cA * (orbitR + 5), y: center.y + sA * (orbitR + 5)))
+        }
+        context.stroke(crossPath, with: .color(gold.opacity(isDark ? 0.65 : 0.52)), lineWidth: 0.9)
+
+        // Luminous orbital dust stream particles along planetary ring bands (64 deterministic astronomical motes)
+        let palette: [Color] = [emerald, cyan, gold, CNSurfaceTokens.auroraRose(for: colorScheme)]
+        let basePhase = surfaceState?.syntheticTime ?? 2.8
+        for idx in 0..<64 {
+            let f = Double(idx)
+            let h1 = abs((Foundation.sin(f * 19.37) * 43758.5453).truncatingRemainder(dividingBy: 1.0))
+            let h2 = abs((Foundation.sin(f * 73.11) * 19341.231).truncatingRemainder(dividingBy: 1.0))
+            let laneR: CGFloat = (idx % 3 == 0)
+                ? (geometry.ring1Inner - 5 + CGFloat(h1) * 4)
+                : ((idx % 3 == 1)
+                    ? (geometry.ring1Outer + 3 + CGFloat(h1) * 5)
+                    : (geometry.ring2Outer + 5 + CGFloat(h1) * 8))
+            let theta = h2 * Double.pi * 2.0 + basePhase * (idx % 2 == 0 ? 0.14 : -0.10)
+            let px = center.x + CGFloat(Foundation.cos(theta)) * laneR
+            let py = center.y + CGFloat(Foundation.sin(theta)) * laneR
+            let r: CGFloat = (idx % 5 == 0) ? 1.85 : 1.15
+            let col = palette[idx % palette.count]
+            let alpha = (isDark ? 0.80 : 0.60) * (0.45 + 0.55 * h1)
+            context.fill(
+                Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)),
+                with: .color((idx % 6 == 0 && isDark ? Color.white : col).opacity(alpha))
+            )
+        }
+
+        // Highlighted planetary sector stellar pulse halo & tactical radial reticle
+        if let activeSlice = slices.first(where: { $0.node.id == highlightedID }) ?? slices.first {
+            let midAngle = (activeSlice.startAngle + activeSlice.endAngle) * 0.5
+            let pulseR = geometry.ring2Outer + 8
+            var pulseArc = Path()
+            pulseArc.addArc(
+                center: center,
+                radius: pulseR,
+                startAngle: .radians(activeSlice.startAngle),
+                endAngle: .radians(activeSlice.endAngle),
+                clockwise: false
+            )
+            context.stroke(
+                pulseArc,
+                with: .color(gold.opacity(isDark ? 0.82 : 0.68)),
+                style: StrokeStyle(lineWidth: 1.4, lineCap: .round)
+            )
+            let mx = center.x + CGFloat(Foundation.cos(midAngle)) * pulseR
+            let my = center.y + CGFloat(Foundation.sin(midAngle)) * pulseR
+            let dotR: CGFloat = 3.0
+            context.fill(
+                Path(ellipseIn: CGRect(x: mx - dotR, y: my - dotR, width: dotR * 2, height: dotR * 2)),
+                with: .color(isDark ? Color.white : gold)
+            )
         }
     }
 
@@ -750,21 +842,39 @@ struct ProModelVaultLensView: View {
             slice.palette.end.opacity(fillOpacity)
         ])
 
-        // Subtle multi-pass optical aurora bloom behind highlighted arc (Aurora only; disabled in Classic)
+        // Subtle multi-pass optical aurora star-ring bloom behind highlighted arc (Aurora only; disabled in Classic)
         if !isClassic && (isDirectHit || isChildOfHit) {
-            let bloomAlpha: Double = isDark ? (isDirectHit ? 0.24 : 0.14) : (isDirectHit ? 0.16 : 0.09)
+            let bloomAlpha: Double = isDark ? (isDirectHit ? 0.42 : 0.20) : (isDirectHit ? 0.26 : 0.12)
             let bloomGradient = Gradient(colors: [
                 slice.palette.start.opacity(bloomAlpha),
                 slice.palette.end.opacity(bloomAlpha)
             ])
-            let bloomWidth: CGFloat = arcThickness + (isDirectHit ? 6.0 : 3.0)
-            let bloomRadius: CGFloat = isDirectHit ? 7.5 : 4.0
+            let bloomWidth: CGFloat = arcThickness + (isDirectHit ? 10.5 : 4.5)
+            let bloomRadius: CGFloat = isDirectHit ? 11.0 : 5.0
             context.drawLayer { layerCtx in
                 layerCtx.addFilter(.blur(radius: bloomRadius))
                 layerCtx.stroke(
                     arcPath,
                     with: .linearGradient(bloomGradient, startPoint: pStart, endPoint: pEnd),
                     style: StrokeStyle(lineWidth: bloomWidth, lineCap: .round)
+                )
+            }
+
+            // Secondary outer energy pulse halo ring around direct-hit sector
+            if isDirectHit && isDepth0 {
+                let pulseRadius = arcRadius + arcThickness * 0.72
+                var pulsePath = Path()
+                pulsePath.addArc(
+                    center: c,
+                    radius: pulseRadius,
+                    startAngle: .radians(a0),
+                    endAngle: .radians(a1),
+                    clockwise: false
+                )
+                context.stroke(
+                    pulsePath,
+                    with: .color(slice.palette.rim.opacity(isDark ? 0.65 : 0.45)),
+                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [6, 5])
                 )
             }
         }
@@ -776,7 +886,7 @@ struct ProModelVaultLensView: View {
             style: StrokeStyle(lineWidth: arcThickness, lineCap: isClassic ? .butt : .round)
         )
 
-        // Fine 1px outer specular glass filament along the outer rim of primary/highlighted arcs (Aurora only)
+        // Fine outer specular glass filament + luminous star-ring leading glint along primary/highlighted arcs (Aurora only)
         if !isClassic && (isDepth0 || isDirectHit) {
             let rimRadius = arcRadius + arcThickness * 0.42
             var rimPath = Path()
@@ -787,12 +897,25 @@ struct ProModelVaultLensView: View {
                 endAngle: .radians(a1),
                 clockwise: false
             )
-            let rimOpacity: Double = isDirectHit ? (isDark ? 0.86 : 0.72) : (isDark ? 0.32 : 0.44)
+            let rimOpacity: Double = isDirectHit ? (isDark ? 0.94 : 0.78) : (isDark ? 0.36 : 0.48)
             context.stroke(
                 rimPath,
                 with: .color(slice.palette.rim.opacity(rimOpacity)),
-                style: StrokeStyle(lineWidth: isDirectHit ? 1.25 : 0.8, lineCap: .round)
+                style: StrokeStyle(lineWidth: isDirectHit ? 1.5 : 0.85, lineCap: .round)
             )
+
+            if isDirectHit {
+                let tipDotRect = CGRect(x: pEnd.x - 3.5, y: pEnd.y - 3.5, width: 7.0, height: 7.0)
+                let tipHaloRect = CGRect(x: pEnd.x - 8.5, y: pEnd.y - 8.5, width: 17.0, height: 17.0)
+                context.fill(
+                    Path(ellipseIn: tipHaloRect),
+                    with: .color(slice.palette.rim.opacity(isDark ? 0.42 : 0.26))
+                )
+                context.fill(
+                    Path(ellipseIn: tipDotRect),
+                    with: .color(isDark ? Color.white.opacity(0.95) : slice.palette.rim)
+                )
+            }
         }
     }
 
@@ -917,7 +1040,7 @@ struct ProModelVaultLensView: View {
 
     private func inspectorPanel(report: AIModelVaultScanReport) -> some View {
         let node = inspectedNode
-        return VStack(alignment: .leading, spacing: 9) {
+        return VStack(alignment: .leading, spacing: 6.5) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CNL10n.string("当前检视目录"))
@@ -1064,7 +1187,7 @@ struct ProModelVaultLensView: View {
                             .font(.system(size: 10.5))
                             .foregroundStyle(mutedCaptionColor)
                     }
-                    VStack(spacing: 4) {
+                    VStack(spacing: 2.5) {
                         ForEach(Array(currentChildren.enumerated()), id: \.element.id) { idx, child in
                             legendRow(child: child, color: lensPaletteColor(at: idx))
                         }
@@ -1158,18 +1281,18 @@ struct ProModelVaultLensView: View {
     }
 
     private func lensMetricBox(titleKey: String, value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(CNL10n.string(titleKey))
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
             Text(verbatim: value)
-                .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                .font(.system(size: 14, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(tint)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cnOpticalInnerBlock(padding: 10)
+        .cnOpticalInnerBlock(padding: 7)
     }
 
     // MARK: - Duplicate Weight Groups (APFS CoW Clonefile Dedup)

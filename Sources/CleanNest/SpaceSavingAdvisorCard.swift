@@ -435,7 +435,7 @@ struct SpaceSavingAdvisorCard: View {
                                     Color(red: 0.988, green: 0.776, blue: 0.831),
                                     Color.white,
                                     Color(red: 0.796, green: 0.824, blue: 0.98),
-                                    Color(red: 0.682, green: 0.898, blue: 0.961)
+                                    Color(red: 0.682, green: 0.898, blue: 0.961).cosmicWarm(Color(red: 0.961, green: 0.812, blue: 0.682))
                                 ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing

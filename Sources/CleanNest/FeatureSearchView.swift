@@ -145,7 +145,7 @@ struct FeatureSearchView: View {
                     )
             }
             .shadow(
-                color: isDark ? CNSurfaceTokens.auroraIce(for: .dark).opacity(0.18) : Color(red: 0.20, green: 0.32, blue: 0.38).opacity(0.12),
+                color: isDark ? CNSurfaceTokens.auroraIce(for: .dark).opacity(0.18) : Color(red: 0.20, green: 0.32, blue: 0.38).cosmicWarm(Color(red: 0.380, green: 0.275, blue: 0.200)).opacity(0.12),
                 radius: 12,
                 y: 4
             )

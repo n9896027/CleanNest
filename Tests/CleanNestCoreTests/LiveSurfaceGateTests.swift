@@ -159,4 +159,42 @@ final class LiveSurfaceGateTests: XCTestCase {
         gate.update(from: env, menuBarOnly: false, screenMaxFPS: 120, onACPower: true)
         XCTAssertEqual(gate.mode, .frozen)
     }
+
+    @MainActor
+    func testAuroraMotionTierControlsEffectiveRenderFPSAndFreezeReturnsZero() {
+        let gate = LiveSurfaceGate(resignGraceDuration: 2.0, observeSystem: false)
+        XCTAssertEqual(gate.auroraMotionTier, .cosmicSovereign)
+        XCTAssertEqual(gate.effectiveRenderFPS, 0)
+
+        // Foreground 120Hz ProMotion + Cosmic Sovereign -> 120 FPS
+        var inputs = activeLiveInputs(onACPower: true, screenMaxFPS: 120)
+        gate.apply(inputs: inputs)
+        XCTAssertEqual(gate.mode, .live120)
+        XCTAssertEqual(gate.effectiveRenderFPS, 120)
+        XCTAssertEqual(gate.preferredFrameInterval, 1.0 / 120.0, accuracy: 0.0001)
+
+        // Hypernova also supports 120 FPS on ProMotion
+        gate.auroraMotionTier = .hypernova
+        XCTAssertEqual(gate.effectiveRenderFPS, 120)
+
+        // Switching to Serene lowers cadence to calm 24 FPS flowing nebula
+        gate.auroraMotionTier = .serene
+        XCTAssertEqual(gate.effectiveRenderFPS, 24)
+        XCTAssertEqual(gate.preferredFrameInterval, 1.0 / 24.0, accuracy: 0.0005)
+
+        // 60Hz display + Cosmic Sovereign -> 60 FPS
+        gate.auroraMotionTier = .cosmicSovereign
+        inputs.screenMaxFPS = 60
+        gate.apply(inputs: inputs)
+        XCTAssertEqual(gate.mode, .live60)
+        XCTAssertEqual(gate.effectiveRenderFPS, 60)
+
+        // Unfocused resign grace expiry immediately returns to 0 FPS
+        inputs.appActive = false
+        gate.apply(inputs: inputs)
+        XCTAssertTrue(gate.isInResignGracePeriod)
+        gate.expireResignGraceNowForTesting()
+        XCTAssertEqual(gate.mode, .frozen)
+        XCTAssertEqual(gate.effectiveRenderFPS, 0)
+    }
 }

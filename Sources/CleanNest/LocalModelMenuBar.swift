@@ -26,14 +26,28 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         popover.animates = true
         popover.delegate = self
         popover.contentSize = NSSize(width: 380, height: 306)
-        popover.appearance = store.appearancePreference.nsAppearance
+        popover.appearance = CNSurfaceTokens.resolvedNSAppearance(for: store.appearancePreference, skin: store.effectiveVisualSkin)
 
         store.$appearancePreference
             .receive(on: RunLoop.main)
-            .sink { [weak self] pref in
-                self?.popover.appearance = pref.nsAppearance
+            .sink { [weak self, weak store] pref in
+                guard let self, let store else { return }
+                self.popover.appearance = CNSurfaceTokens.resolvedNSAppearance(for: pref, skin: store.effectiveVisualSkin)
             }
             .store(in: &cancellables)
+
+        Publishers.CombineLatest4(
+            store.$preferredVisualSkin,
+            store.$isCosmicPreviewActive,
+            store.$proLicenseOverview,
+            store.$forcedVisualSkinOverride
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self, weak store] _, _, _, _ in
+            guard let self, let store else { return }
+            self.popover.appearance = CNSurfaceTokens.resolvedNSAppearance(for: store.appearancePreference, skin: store.effectiveVisualSkin)
+        }
+        .store(in: &cancellables)
 
         Publishers.CombineLatest4(
             store.$localModelRuntimeSnapshot,
@@ -150,7 +164,7 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         guard let store else { return }
         let hasRuntime = store.localModelRuntimeSnapshot.primaryInstance != nil
         popover.contentSize = NSSize(width: 380, height: hasRuntime ? 306 : 216)
-        popover.appearance = store.appearancePreference.nsAppearance
+        popover.appearance = CNSurfaceTokens.resolvedNSAppearance(for: store.appearancePreference, skin: store.effectiveVisualSkin)
         popover.contentViewController = NSHostingController(
             rootView: LocalModelMenuBarPopoverHost(store: store)
         )
@@ -280,25 +294,37 @@ private struct LocalModelMenuBarPopoverHost: View {
         LocalModelMenuBarPopover()
             .environmentObject(store)
             .environment(\.cnVisualSkin, store.effectiveVisualSkin)
-            .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+            .tint(store.effectiveVisualSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold : nil)
+            // The Cosmic Sovereign skin is a warm-obsidian dark surface; never pair it with light ink.
+            .preferredColorScheme(CNSurfaceTokens.resolvedColorScheme(for: store.appearancePreference, skin: store.effectiveVisualSkin))
+            // Re-identify the popover root on skin change so every cached token re-resolves instantly.
+            .id(store.effectiveVisualSkin)
     }
 }
 
 struct LocalModelMenuBarPopover: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.cnVisualSkin) private var visualSkin
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorScheme) private var rawColorScheme
+
+    private var colorScheme: ColorScheme {
+        CNSurfaceTokens.resolvedEffectiveColorScheme(rawColorScheme, skin: visualSkin)
+    }
 
     private var runtime: LocalModelRuntimeInstance? {
         store.localModelRuntimeSnapshot.primaryInstance
     }
 
+    private var isCosmic: Bool { visualSkin == .cosmic }
+
     private var tint: Color {
         switch store.localModelDiscoveryPhase {
-        case .runningHealthy: return CNSurfaceTokens.auroraEmerald(for: colorScheme)
+        case .runningHealthy:
+            return isCosmic ? CNTheme.accent(for: .cosmic) : CNSurfaceTokens.auroraEmerald(for: colorScheme)
         case .runningUnverified: return CNTheme.warning
         case .failed: return CNSurfaceTokens.danger(for: colorScheme)
-        case .discovering: return CNSurfaceTokens.auroraIce(for: colorScheme)
+        case .discovering:
+            return isCosmic ? CNTheme.accentSecondary(for: .cosmic) : CNSurfaceTokens.auroraIce(for: colorScheme)
         case .unknown, .stopped: return CNSurfaceTokens.secondaryInk(for: colorScheme)
         }
     }
@@ -310,47 +336,75 @@ struct LocalModelMenuBarPopover: View {
 
         ZStack {
             CNSurfaceTokens.resolvedSceneBase(for: colorScheme, skin: visualSkin)
-            if !isClassic {
+            if isCosmic {
+                // Opaque warm-obsidian backplate: colorful desktop wallpapers can no longer tint the card green,
+                // and only a faint copper key-light remains (zero cool cyan / emerald wash).
+                CNSurfaceTokens.cosmicObsidianGlass.opacity(0.97)
+                RadialGradient(
+                    colors: [
+                        CNSurfaceTokens.cosmicAmberGold.opacity(0.11),
+                        CNSurfaceTokens.cosmicCopperGlow.opacity(0.05),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.14, y: 0.0),
+                    startRadius: 8,
+                    endRadius: 250
+                )
+                CNStarshipCornerReticles(
+                    colorScheme: colorScheme,
+                    armLength: 8.5,
+                    inset: 7,
+                    lineWidth: 1.1
+                )
+            } else if !isClassic {
                 if isDark {
                     RadialGradient(
                         colors: [
-                            tint.opacity(0.14),
-                            CNSurfaceTokens.auroraIce(for: .dark).opacity(0.06),
-                            Color.clear
-                        ],
-                        center: UnitPoint(x: 0.15, y: 0.0),
-                        startRadius: 8,
-                        endRadius: 240
-                    )
-                    RadialGradient(
-                        colors: [
-                            CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.08),
-                            Color.clear
-                        ],
-                        center: UnitPoint(x: 0.88, y: 0.12),
-                        startRadius: 6,
-                        endRadius: 180
-                    )
-                } else {
-                    RadialGradient(
-                        colors: [
-                            CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.08),
+                            tint.opacity(0.20),
+                            CNSurfaceTokens.auroraIce(for: .dark).opacity(0.10),
                             Color.clear
                         ],
                         center: UnitPoint(x: 0.14, y: 0.0),
                         startRadius: 8,
-                        endRadius: 220
+                        endRadius: 250
                     )
                     RadialGradient(
                         colors: [
-                            CNSurfaceTokens.auroraIce(for: .light).opacity(0.09),
+                            CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.13),
+                            CNSurfaceTokens.auroraAmber(for: .dark).opacity(0.05),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.88, y: 0.12),
+                        startRadius: 6,
+                        endRadius: 190
+                    )
+                } else {
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.12),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.14, y: 0.0),
+                        startRadius: 8,
+                        endRadius: 230
+                    )
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraIce(for: .light).opacity(0.13),
+                            CNSurfaceTokens.auroraAmber(for: .light).opacity(0.06),
                             Color.clear
                         ],
                         center: UnitPoint(x: 0.86, y: 0.10),
                         startRadius: 8,
-                        endRadius: 200
+                        endRadius: 210
                     )
                 }
+                CNStarshipCornerReticles(
+                    colorScheme: colorScheme,
+                    armLength: 8.5,
+                    inset: 7,
+                    lineWidth: 1.1
+                )
             }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -512,7 +566,7 @@ struct LocalModelMenuBarPopover: View {
                         Button {
                             store.showMainWindow(selection: .models)
                         } label: {
-                            Label("停用守护…", systemImage: "arrow.triangle.2.circlepath")
+                            Label("停用守护", systemImage: "arrow.triangle.2.circlepath")
                         }
                         .cnDestructiveGlassButton(size: .small)
                         .help("打开本地模型，查看自动重启风险并停用精确守护服务")
@@ -563,7 +617,7 @@ struct LocalModelMenuBarPopover: View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(CNSurfaceTokens.auroraIce(for: colorScheme))
+                .foregroundStyle(isCosmic ? CNTheme.accent(for: .cosmic) : CNSurfaceTokens.auroraIce(for: colorScheme))
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(title)
                     .font(.system(size: 9.5, weight: .semibold))

@@ -81,6 +81,8 @@ struct Suite {
         let root = view.frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(CNTheme.stage)
             .environmentObject(store)
+            .environment(LiveSurfaceGate(observeSystem: false))
+            .environment(SurfaceInteractionState())
             .environment(\.locale, Locale(identifier: language))
             .environment(\.colorScheme, dark ? .dark : .light)
             .transaction { $0.disablesAnimations = true }
@@ -234,6 +236,15 @@ struct Suite {
         override func synchronize() -> Bool { true }
     }
 
+    /// `.cosmic` cool-cyan forbidden-zone scan (dark only: the Cosmic skin is always dark).
+    func runCosmicCoolLeak() {
+        CosmicCoolLeakSuite(language: language).run {
+            let store = AppStore(settings: ProbeInMemoryDefaults(), demoModeOverride: true, startBackgroundTasks: false)
+            store.suppressNextAutomaticScanForHistory = true
+            return store
+        }
+    }
+
     func run() throws {
         func fixture() -> AppStore {
             let defaults = ProbeInMemoryDefaults()
@@ -307,5 +318,12 @@ struct Probe {
                 try Suite(language: language, dark: dark, size: size).run()
             }
         }
+        precondition(CosmicCoolLeak.isCool(56, 189, 248) && CosmicCoolLeak.isCool(125, 211, 252) &&
+                     !CosmicCoolLeak.isCool(223, 168, 127) && !CosmicCoolLeak.isCool(244, 220, 188) &&
+                     !CosmicCoolLeak.isCool(10, 8, 6) && !CosmicCoolLeak.isCool(150, 160, 170))
+        let cosmicControl = CosmicCoolLeak.control()
+        print("COSMICCONTROL", cosmicControl.hits, cosmicControl.total)
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        Suite(language: language, dark: true, size: CGSize(width: 1440, height: 900)).runCosmicCoolLeak()
     }
 }

@@ -1,38 +1,64 @@
+import AppKit
 import Foundation
+import Metal
+import MetalKit
+import QuartzCore
 import SwiftUI
+import simd
 
-/// L0 Scene backdrop:
-/// - Dark: `#07080C` base, upper-center radial lift `#11131A` (radius 60% width),
-///   static 18pt dot matrix (`α0.025`), subtle corner vignette.
-/// - Light: Warm porcelain matte `#F4F2ED`, radial lift `#FBFAF7`, warm gray 18pt dot matrix (`α0.035`), zero vignette.
-/// - Live interactive response: subtly brightens dots within 200pt of cursor (disabled when frozen or Reduce Motion).
+// MARK: - L0 Scene Backdrop (Three-Tier Skin Architecture)
+
+/// L0 Scene backdrop honoring CleanNest's three-tier skin architecture:
+/// - `.classic` (Free Tier 1): Crisp 18.1 flat high-contrast solid canvas (`metalDeviceInitialized == false`, 0.00 FPS).
+/// - `.aurora` (Free Default Tier 2): 100% restored original v0.20 Obsidian Night / Warm Porcelain static optical backdrop + dot matrix.
+/// - `.cosmic` (Pro Flagship Tier 3): Cosmic Sovereign — Apple Aerial-style zero-copy `1600p` 10-bit HEVC
+///   Gargantua plate (`AVAssetReader` + `VTDecompressionSession` + `CVMetalTextureCache`) with real-time Metal interaction
+///   (Focal-Aware Aspect-Fill, gravitational-lens scan ripple & stardust; zero cursor parallax sway).
 struct SceneBackdrop: View {
     @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var envReduceMotion
     @Environment(LiveSurfaceGate.self) private var gate
     @Environment(SurfaceInteractionState.self) private var surfaceState
 
-    var cursorPoint: CGPoint?
+    var cursorPoint: CGPoint? = nil
+    var thermalLoad: Double = 0.0
+    var scanBoost: Double = 0.0
 
     private static let dotSpacing: CGFloat = 18
-    private static let cursorRadius: CGFloat = 200
 
-    private var effectiveCursor: CGPoint? {
-        guard visualSkin == .aurora, gate.isLive, !reduceMotion, !gate.reduceMotionActive else { return nil }
-        return surfaceState.syntheticCursorPoint ?? cursorPoint
+    private var isReduced: Bool {
+        (surfaceState.syntheticReduceMotion ?? envReduceMotion) || gate.reduceMotionActive
+    }
+
+    private var cosmicTargetFPS: Int {
+        guard gate.isLive else { return 0 }
+        if gate.mode == .live120 {
+            let activeBurst = scanBoost > 0.05
+                || surfaceState.liveHoldChargeProgress > 0.02
+                || surfaceState.liveKunpengSurgeStart != nil
+                || surfaceState.liveKunpengCollapseStart != nil
+                || surfaceState.liveKunpengScanStart != nil
+                || surfaceState.cosmicFollowKunpeng
+            return activeBurst ? min(120, gate.effectiveRenderFPS) : 60
+        }
+        return gate.effectiveRenderFPS
     }
 
     var body: some View {
-        if visualSkin == .classic {
+        switch visualSkin {
+        case .classic:
             CNSurfaceTokens.classicCanvas(for: colorScheme)
                 .ignoresSafeArea()
-        } else {
-            auroraBackdrop
+        case .aurora:
+            v20AuroraBackdrop
+        case .cosmic:
+            cosmicWhaleBackdrop
         }
     }
 
-    private var auroraBackdrop: some View {
+    /// 100% restored original v0.20 / v0.21 Obsidian Night & Warm Porcelain optical backdrop (zero full-screen Metal cost).
+    private var v20AuroraBackdrop: some View {
         GeometryReader { geo in
             let size = geo.size
             let liftRadius = max(size.width * 0.60, 320)
@@ -50,7 +76,6 @@ struct SceneBackdrop: View {
                     endRadius: liftRadius
                 )
 
-                // Cached static dot-matrix layer rendered via lightweight Canvas (zero per-frame redraws at rest).
                 Canvas(opaque: false, rendersAsynchronously: false) { context, canvasSize in
                     let dotColor = CNSurfaceTokens.dotColor(for: colorScheme)
                     let cols = Int(canvasSize.width / Self.dotSpacing) + 1
@@ -64,39 +89,10 @@ struct SceneBackdrop: View {
                         }
                     }
                     context.fill(basePath, with: .color(dotColor))
-
-                    // Cursor proximity dot lift (200pt falloff) only when live & cursor present.
-                    if let pt = effectiveCursor {
-                        let minCol = max(0, Int((pt.x - Self.cursorRadius) / Self.dotSpacing))
-                        let maxCol = min(cols, Int((pt.x + Self.cursorRadius) / Self.dotSpacing) + 1)
-                        let minRow = max(0, Int((pt.y - Self.cursorRadius) / Self.dotSpacing))
-                        let maxRow = min(rows, Int((pt.y + Self.cursorRadius) / Self.dotSpacing) + 1)
-                        let accent = CNSurfaceTokens.accent(for: colorScheme)
-                        let maxBoost: Double = colorScheme == .dark ? 0.22 : 0.16
-
-                        for row in minRow...maxRow {
-                            let y = CGFloat(row) * Self.dotSpacing
-                            let dy = y - pt.y
-                            for col in minCol...maxCol {
-                                let x = CGFloat(col) * Self.dotSpacing
-                                let dx = x - pt.x
-                                let dist = CGFloat(Foundation.hypot(Double(dx), Double(dy)))
-                                guard dist < Self.cursorRadius else { continue }
-                                let t = 1.0 - (dist / Self.cursorRadius)
-                                let falloff = t * t
-                                let rect = CGRect(x: x - 0.15, y: y - 0.15, width: 1.55, height: 1.55)
-                                context.fill(
-                                    Path(rect),
-                                    with: .color(accent.opacity(maxBoost * falloff))
-                                )
-                            }
-                        }
-                    }
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
 
-                // Dark-mode corner vignette only (light porcelain stays open & airy).
                 if colorScheme == .dark {
                     RadialGradient(
                         colors: [
@@ -109,6 +105,50 @@ struct SceneBackdrop: View {
                     )
                     .allowsHitTesting(false)
                 }
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    private var cosmicRippleState: (progress: Float, active: Bool) {
+        if let s = surfaceState.syntheticSonarPulseProgress {
+            return (Float(min(1.0, max(0.0, s))), true)
+        }
+        if let b = surfaceState.syntheticCleanupBurstProgress {
+            return (Float(min(1.0, max(0.0, b))), true)
+        }
+        if let start = surfaceState.liveKunpengScanStart {
+            let dt = Date().timeIntervalSince(start)
+            if dt >= 0 && dt < 2.2 {
+                return (Float(dt / 2.2), true)
+            }
+        }
+        if scanBoost > 0.05 {
+            let cyclic = Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.2) / 2.2
+            return (Float(cyclic), true)
+        }
+        return (0.0, false)
+    }
+
+    /// Pro `.cosmic` Cosmic Sovereign: Apple Aerial zero-copy 10-bit HEVC Gargantua plate + Metal interaction.
+    private var cosmicWhaleBackdrop: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            let ripple = cosmicRippleState
+            if CNMetalShaderCatalog.isCosmicAerialAvailable {
+                CosmicAerialBackdropView(
+                    viewportSize: size,
+                    isPaused: isReduced || gate.mode == .frozen,
+                    targetFPS: isReduced ? 0 : cosmicTargetFPS,
+                    stageDim: surfaceState.isOverviewActive || surfaceState.syntheticStageOnly ? 1.0 : 0.56,
+                    cursorNormalized: nil,
+                    rippleProgress: ripple.progress,
+                    rippleActive: ripple.active,
+                    syntheticSimTime: surfaceState.syntheticSimTime
+                        ?? surfaceState.syntheticTime.map { CosmicPlateCatalog.wrapLoopTime($0) }
+                )
+            } else {
+                CNSurfaceTokens.resolvedSceneBase(for: colorScheme, skin: .cosmic)
             }
         }
         .ignoresSafeArea()

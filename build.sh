@@ -217,7 +217,7 @@ fi
 
 echo "[2/5] 生成 App 图标"
 mkdir -p "$PROJECT_DIR/build"
-swiftc -framework AppKit -framework SwiftUI \
+swiftc -DICON_GENERATOR -framework AppKit -framework SwiftUI \
     "$PROJECT_DIR/Sources/CleanNest/BrandMark.swift" \
     "$PROJECT_DIR/Tools/IconGenerator.swift" \
     -o "$ICON_TOOL"
@@ -280,6 +280,20 @@ if ! printf '%s\n' "$METAL_HEADER" | grep -Eq '^[[:space:]]*PlatformMajor:[[:spa
     printf '%s\n' "$METAL_HEADER" >&2
     exit 1
 fi
+
+COSMIC_PLATE_SRC="$PROJECT_DIR/Resources/CosmicPlates/cosmic_gargantua_1600p.mp4"
+if [[ ! -s "$COSMIC_PLATE_SRC" ]]; then
+    echo "宇宙黑洞 1600p 母片缺失或为空：$COSMIC_PLATE_SRC" >&2
+    exit 1
+fi
+COSMIC_PLATE_BYTES="$(stat -f '%z' "$COSMIC_PLATE_SRC")"
+if (( COSMIC_PLATE_BYTES > 36700160 )); then
+    echo "宇宙黑洞 1600p 母片超过 35 MB 上限（实际 ${COSMIC_PLATE_BYTES} 字节）。" >&2
+    exit 1
+fi
+mkdir -p "$STAGING_PATH/Contents/Resources/CosmicPlates"
+install -m 644 "$COSMIC_PLATE_SRC" "$STAGING_PATH/Contents/Resources/CosmicPlates/cosmic_gargantua_1600p.mp4"
+echo "    已打包宇宙黑洞 1600p 10-bit HEVC 母片 (${COSMIC_PLATE_BYTES} 字节)"
 
 STAGING_APP_ENTITLEMENTS="$ENTITLEMENTS_PATH"
 STAGING_WIDGET_ENTITLEMENTS="$WIDGETS_ENTITLEMENTS_PATH"

@@ -80,12 +80,13 @@ extension AppStore {
         syncThermalStateFromCoordinator()
         if activated && proLicenseOverview.isProUnlocked {
             if !wasUnlocked {
-                preferredVisualSkin = .aurora
+                preferredVisualSkin = .cosmic
                 if !demoMode {
-                    settings.set(CNVisualSkin.aurora.rawValue, forKey: Self.preferredVisualSkinKey)
+                    settings.set(CNVisualSkin.cosmic.rawValue, forKey: Self.preferredVisualSkinKey)
+                    settings.set(true, forKey: Self.threeTierSkinMigratedKey)
                 }
             }
-            isAuroraPreviewActive = false
+            isCosmicPreviewActive = false
             showingUpgradeClassicDefaultNotice = false
         }
         return activated
@@ -94,7 +95,7 @@ extension AppStore {
     func removeOfflineLicense() {
         thermalCoordinator.removeOfflineLicense()
         thermalEscortActive = false
-        isAuroraPreviewActive = false
+        isCosmicPreviewActive = false
         if !thermalCoordinator.hasActiveControl {
             thermalLeaseDeadline = nil
         }

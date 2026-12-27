@@ -800,6 +800,9 @@ extension AppStore {
             "desktopWidgetLockPosition",
             "appearancePreference",
             "preferredVisualSkin",
+            "auroraMotionTier",
+            "kunpengRoamMode",
+            "threeTierSkinMigratedV022",
             "proAutopilotEnabled",
             "proAutopilotMode",
             "proAutopilotDiskThresholdPercent",
@@ -815,8 +818,10 @@ extension AppStore {
         }
 
         appearancePreference = .light
-        preferredVisualSkin = .classic
-        isAuroraPreviewActive = false
+        preferredVisualSkin = proLicenseOverview.isProUnlocked ? .cosmic : .aurora
+        auroraMotionTier = .cosmicSovereign
+        kunpengRoamMode = .always
+        isCosmicPreviewActive = false
         desktopWidgetsEnabled = false
         proAutopilotBackgroundTask?.cancel()
         proAutopilotBackgroundTask = nil

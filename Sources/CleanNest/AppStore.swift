@@ -425,6 +425,9 @@ final class AppStore: ObservableObject {
         set { agentWorkspaceState.nativeGitRepository = newValue }
     }
     static let preferredVisualSkinKey = "preferredVisualSkin"
+    static let auroraMotionTierKey = "auroraMotionTier"
+    static let kunpengRoamModeKey = "kunpengRoamMode"
+    static let threeTierSkinMigratedKey = "threeTierSkinMigratedV022"
     static let lastSeenAppVersionKey = "lastSeenAppVersion"
     static let legacyPreferenceKeys: [String] = [
         "appearancePreference",
@@ -442,13 +445,19 @@ final class AppStore: ObservableObject {
     @Published var showingTechnicalDetail = false
     @Published var showingUpdateChecker = false
     @Published var appearancePreference: AppAppearancePreference = .light
-    @Published var preferredVisualSkin: CNVisualSkin = .classic
-    /// Strictly in-memory Aurora preview state for unlicensed users; NEVER persisted to UserDefaults.
-    @Published var isAuroraPreviewActive: Bool = false
-    /// Shown once on first launch after upgrading from a legacy pre-0.21.0 install without a Pro license.
+    /// Default free skin is `.aurora` (original v0.20 optical glass); `.classic` is also free.
+    /// Pro `.cosmic` (Astral Kunpeng 65k GPU) unlocks via offline CN1 license and supports in-memory try-on.
+    @Published var preferredVisualSkin: CNVisualSkin = .aurora { didSet { syncThemeSkinContext() } }
+    /// Motion tier retained for compatibility; `.cosmic` uses full 65k GPU engine, `.aurora` uses original v0.20 ~20fps core.
+    @Published var auroraMotionTier: AuroraMotionTier = AppStore.snapshotAuroraMotionTierOverride() ?? .cosmicSovereign
+    /// Astral Kunpeng roaming behavior under `.cosmic` flagship skin.
+    @Published var kunpengRoamMode: KunpengRoamMode = AppStore.snapshotKunpengRoamModeOverride() ?? .always
+    /// Strictly in-memory `.cosmic` preview state for unlicensed users; NEVER persisted to UserDefaults.
+    @Published var isCosmicPreviewActive: Bool = false { didSet { syncThemeSkinContext() } }
+    /// Legacy compatibility flag (hidden for free users now that v0.20 Aurora is free default).
     @Published var showingUpgradeClassicDefaultNotice: Bool = false
     /// Deterministic skin override used strictly by isolated snapshot/benchmark runners.
-    @Published var forcedVisualSkinOverride: CNVisualSkin? = AppStore.snapshotVisualSkinOverride()
+    @Published var forcedVisualSkinOverride: CNVisualSkin? = AppStore.snapshotVisualSkinOverride() { didSet { syncThemeSkinContext() } }
     @Published var isMainWindowVisible: Bool = !CleanNestLaunchContext.menuBarOnly { didSet { samplingDemandChanged() } }
 
     static func snapshotVisualSkinOverride(
@@ -463,74 +472,178 @@ final class AppStore: ObservableObject {
         return CNVisualSkin(rawValue: raw)
     }
 
+    static func snapshotAuroraMotionTierOverride(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> AuroraMotionTier? {
+        guard let raw = environment["CLEANNEST_SNAPSHOT_MOTION_TIER"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(),
+              !raw.isEmpty else {
+            return nil
+        }
+        switch raw {
+        case "cosmicsovereign", "cosmic_sovereign", "cosmic-sovereign", "cosmic":
+            return .cosmicSovereign
+        case "hypernova":
+            return .hypernova
+        case "serene":
+            return .serene
+        default:
+            return AuroraMotionTier(rawValue: raw)
+        }
+    }
+
+    var auroraThermalLoad: Double {
+        var load = 0.0
+        if let sample = nativeMonitorSample {
+            if sample.memoryPressureLevel == .critical {
+                load = max(load, 0.92)
+            } else if sample.memoryPressureLevel == .warning {
+                load = max(load, 0.56)
+            }
+            if let temp = sample.temperatureCelsius {
+                load = max(load, min(1.0, max(0.0, (temp - 58.0) / 34.0)))
+            }
+            if let mem = sample.memoryUsedPercent {
+                load = max(load, min(1.0, max(0.0, (mem - 62.0) / 30.0)))
+            }
+        }
+        return load
+    }
+
+    static func snapshotKunpengRoamModeOverride(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> KunpengRoamMode? {
+        guard let raw = environment["CLEANNEST_SNAPSHOT_KUNPENG_ROAM"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(),
+              !raw.isEmpty else {
+            return nil
+        }
+        switch raw {
+        case "always": return .always
+        case "idleonly", "idle_only", "idle-only", "idle": return .idleOnly
+        case "off", "none", "disabled": return .off
+        default: return KunpengRoamMode(rawValue: raw)
+        }
+    }
+
+    func setKunpengRoamMode(_ mode: KunpengRoamMode) {
+        kunpengRoamMode = mode
+        if !demoMode && proLicenseOverview.isProUnlocked {
+            settings.set(mode.rawValue, forKey: Self.kunpengRoamModeKey)
+        }
+    }
+
+    func setAuroraMotionTier(_ tier: AuroraMotionTier) {
+        auroraMotionTier = tier
+        if !demoMode && proLicenseOverview.isProUnlocked {
+            settings.set(tier.rawValue, forKey: Self.auroraMotionTierKey)
+        }
+    }
+
     var effectiveVisualSkin: CNVisualSkin {
+        let skin = resolvedEffectiveVisualSkin
+        if CNThemeSkinContext.active != skin {
+            CNThemeSkinContext.activate(skin)
+        }
+        return skin
+    }
+
+    /// Keeps legacy static `CNTheme` cool accents in sync with the effective skin (warm copper under `.cosmic`).
+    func syncThemeSkinContext() {
+        CNThemeSkinContext.activate(resolvedEffectiveVisualSkin)
+    }
+
+    private var resolvedEffectiveVisualSkin: CNVisualSkin {
         if let forcedVisualSkinOverride {
             return forcedVisualSkinOverride
         }
         if proLicenseOverview.isProUnlocked {
             return preferredVisualSkin
         }
-        return isAuroraPreviewActive ? .aurora : .classic
+        if isCosmicPreviewActive {
+            return .cosmic
+        }
+        // Fail-Closed for unlicensed users: `.classic` and `.aurora` are permanently free (default `.aurora`);
+        // tampered `.cosmic` in UserDefaults fails closed to free default `.aurora`.
+        return (preferredVisualSkin == .classic) ? .classic : .aurora
     }
 
-    var isShowingAuroraTryOnBanner: Bool {
-        !proLicenseOverview.isProUnlocked && isAuroraPreviewActive && effectiveVisualSkin == .aurora
+    var isShowingCosmicTryOnBanner: Bool {
+        !proLicenseOverview.isProUnlocked && isCosmicPreviewActive && effectiveVisualSkin == .cosmic
     }
 
     func selectVisualSkin(_ skin: CNVisualSkin) {
         if proLicenseOverview.isProUnlocked {
             preferredVisualSkin = skin
-            isAuroraPreviewActive = false
+            isCosmicPreviewActive = false
             showingUpgradeClassicDefaultNotice = false
             if !demoMode {
                 settings.set(skin.rawValue, forKey: Self.preferredVisualSkinKey)
+                settings.set(true, forKey: Self.threeTierSkinMigratedKey)
             }
         } else {
             switch skin {
-            case .aurora:
-                isAuroraPreviewActive = true
+            case .classic, .aurora:
+                preferredVisualSkin = skin
+                isCosmicPreviewActive = false
+                if !demoMode {
+                    settings.set(skin.rawValue, forKey: Self.preferredVisualSkinKey)
+                }
+            case .cosmic:
+                // In-memory try-on only: NEVER persists `.cosmic` to UserDefaults.
+                isCosmicPreviewActive = true
                 showingUpgradeClassicDefaultNotice = false
-            case .classic:
-                isAuroraPreviewActive = false
             }
         }
     }
 
-    func startAuroraPreview() {
+    func startCosmicPreview() {
         if proLicenseOverview.isProUnlocked {
-            selectVisualSkin(.aurora)
+            selectVisualSkin(.cosmic)
         } else {
-            isAuroraPreviewActive = true
+            isCosmicPreviewActive = true
             showingUpgradeClassicDefaultNotice = false
         }
     }
 
-    func exitAuroraPreview() {
-        isAuroraPreviewActive = false
+    func exitCosmicPreview() {
+        isCosmicPreviewActive = false
     }
 
     func dismissUpgradeClassicDefaultNotice() {
         showingUpgradeClassicDefaultNotice = false
     }
 
-    /// When a licensed Pro user has no persisted `preferredVisualSkin` yet (e.g., upgrading
-    /// from <= v0.20.0), default smoothly to `.aurora` and persist it so subsequent manual
-    /// switches back to `.classic` are preserved.
-    func adoptDefaultAuroraSkinForUnlockedProIfUnset() {
-        guard !demoMode,
-              proLicenseOverview.isProUnlocked,
-              settings.string(forKey: Self.preferredVisualSkinKey) == nil else {
+    /// Smoothly upgrades licensed Pro users to `.cosmic` on first three-tier launch unless
+    /// they explicitly chose `.classic` or already migrated in v0.22+.
+    func adoptDefaultCosmicSkinForUnlockedProIfNeeded() {
+        guard proLicenseOverview.isProUnlocked else { return }
+        if !demoMode && settings.bool(forKey: Self.threeTierSkinMigratedKey) {
             return
         }
-        preferredVisualSkin = .aurora
-        isAuroraPreviewActive = false
+        if preferredVisualSkin != .classic {
+            preferredVisualSkin = .cosmic
+            if !demoMode {
+                settings.set(CNVisualSkin.cosmic.rawValue, forKey: Self.preferredVisualSkinKey)
+            }
+        }
+        isCosmicPreviewActive = false
         showingUpgradeClassicDefaultNotice = false
-        settings.set(CNVisualSkin.aurora.rawValue, forKey: Self.preferredVisualSkinKey)
+        if !demoMode {
+            settings.set(true, forKey: Self.threeTierSkinMigratedKey)
+        }
     }
     /// Menu-bar-only launch must not treat the initial key window as a request
     /// to mount the main workspace. Explicit open paths set this first.
     var acceptsImplicitMainWindowPresentation: Bool = !CleanNestLaunchContext.menuBarOnly
     var openMainWindowHandler: (() -> Void)?
+
+    /// Reclaimable bytes shown by the overview hero (all skins) and mirrored by the desktop storage card.
+    var overviewReclaimableBytes: Int64 {
+        cleanupHasScanned ? cleanupPotentialBytes : effectiveReclaimableCandidateBytes
+    }
 
     var effectiveReclaimableCandidateBytes: Int64 {
         let advisorBytes = spaceAdvisorReport?.totalActionableBytes ?? 0
@@ -745,7 +858,7 @@ final class AppStore: ObservableObject {
     let proAutopilotService = ProAutopilotAndPolicyService()
     let proBandwidthProbe = SiliconBandwidthProbe()
 
-    @Published var proLicenseOverview: ProLicenseOverview = .unlicensed
+    @Published var proLicenseOverview: ProLicenseOverview = .unlicensed { didSet { syncThemeSkinContext() } }
     @Published var proValueLedger: ProValueLedgerSnapshot = ProValueLedgerSnapshot()
     @Published var selectedProSection: ProCockpitSection = .turboAndTelemetry
     @Published var proBandwidthSnapshot: MemoryBandwidthSnapshot?
@@ -886,11 +999,6 @@ final class AppStore: ObservableObject {
         agentRuleCatalogSource = .builtIn
         agentRuleCatalogDiagnostic = "正在使用随 App 发布并经过测试的内置规则。"
 
-        // Inspect legacy preference presence BEFORE writing any defaults so upgrades from <= v0.20.0
-        // are accurately distinguished from fresh installs.
-        let hasLegacyPersistedPreferences = Self.legacyPreferenceKeys.contains {
-            settings.object(forKey: $0) != nil
-        }
         let existingLastSeenVersion = settings.string(forKey: Self.lastSeenAppVersionKey)
         if !isDemo {
             proLicenseOverview = proLicenseGate.currentOverview()
@@ -899,15 +1007,27 @@ final class AppStore: ObservableObject {
            let parsedSkin = CNVisualSkin(rawValue: savedSkin) {
             preferredVisualSkin = parsedSkin
         } else {
-            adoptDefaultAuroraSkinForUnlockedProIfUnset()
+            preferredVisualSkin = proLicenseOverview.isProUnlocked ? .cosmic : .aurora
         }
-        if !isDemo {
-            if hasLegacyPersistedPreferences && existingLastSeenVersion == nil && !proLicenseOverview.isProUnlocked {
-                showingUpgradeClassicDefaultNotice = true
-                settings.set(CleanNestVersion.current, forKey: Self.lastSeenAppVersionKey)
-            } else if existingLastSeenVersion != CleanNestVersion.current {
-                settings.set(CleanNestVersion.current, forKey: Self.lastSeenAppVersionKey)
-            }
+        if proLicenseOverview.isProUnlocked {
+            adoptDefaultCosmicSkinForUnlockedProIfNeeded()
+        }
+        // `didSet` observers do not fire for assignments inside the declaring class's own `init`, so the
+        // process-wide `CNThemeSkinContext` must be synced explicitly once the skin inputs are resolved
+        // (license, saved preference, snapshot `forcedVisualSkinOverride`).
+        syncThemeSkinContext()
+        if Self.snapshotAuroraMotionTierOverride() == nil,
+           let savedTier = settings.string(forKey: Self.auroraMotionTierKey),
+           let parsedTier = AuroraMotionTier(rawValue: savedTier) {
+            auroraMotionTier = parsedTier
+        }
+        if Self.snapshotKunpengRoamModeOverride() == nil,
+           let savedRoam = settings.string(forKey: Self.kunpengRoamModeKey),
+           let parsedRoam = KunpengRoamMode(rawValue: savedRoam) {
+            kunpengRoamMode = parsedRoam
+        }
+        if !isDemo && existingLastSeenVersion != CleanNestVersion.current {
+            settings.set(CleanNestVersion.current, forKey: Self.lastSeenAppVersionKey)
         }
         if let snapshotBanner = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_BANNER"]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -915,13 +1035,14 @@ final class AppStore: ObservableObject {
             switch snapshotBanner {
             case "upgrade":
                 showingUpgradeClassicDefaultNotice = true
-                isAuroraPreviewActive = false
+                isCosmicPreviewActive = false
             case "tryon":
-                isAuroraPreviewActive = true
+                isCosmicPreviewActive = true
                 showingUpgradeClassicDefaultNotice = false
             default:
                 break
             }
+            syncThemeSkinContext()
         }
         if settings.object(forKey: "developerMode") != nil {
             developerMode = settings.bool(forKey: "developerMode")

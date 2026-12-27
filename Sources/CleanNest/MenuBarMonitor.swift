@@ -32,6 +32,7 @@ extension MenuBarMetric {
     }
 
     var tint: Color {
+        if CNThemeSkinContext.isCosmic { return cosmicTint }
         switch self {
         case .cpu: return CNTheme.accent
         case .memory: return CNTheme.mint
@@ -41,6 +42,21 @@ extension MenuBarMetric {
         case .gpu: return CNTheme.mint
         case .fan: return Color.teal
         case .battery: return CNTheme.success
+        }
+    }
+
+    /// Cosmic Sovereign warm copper-amber-champagne family: every sparkline stays distinguishable
+    /// while never crossing into the cool cyan band.
+    var cosmicTint: Color {
+        switch self {
+        case .cpu: return CNSurfaceTokens.cosmicAmberGold                                   // #DFA87F
+        case .memory: return CNSurfaceTokens.cosmicChampagne                                // #F4DCBC
+        case .temperature: return CNTheme.warning
+        case .network: return Color(red: 0.910, green: 0.745, blue: 0.557)                  // #E8BE8E
+        case .disk: return Color(red: 0.788, green: 0.573, blue: 0.373)                     // #C9925F
+        case .gpu: return Color(red: 0.937, green: 0.800, blue: 0.627)                      // #EFCCA0
+        case .fan: return CNSurfaceTokens.cosmicCopperGlow                                  // #B87D52
+        case .battery: return Color(red: 0.851, green: 0.737, blue: 0.592)                  // #D9BC97
         }
     }
 
@@ -563,14 +579,28 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         popover.animates = true
         popover.delegate = self
         popover.contentSize = NSSize(width: 400, height: 736)
-        popover.appearance = store.appearancePreference.nsAppearance
+        popover.appearance = CNSurfaceTokens.resolvedNSAppearance(for: store.appearancePreference, skin: store.effectiveVisualSkin)
 
         store.$appearancePreference
             .receive(on: RunLoop.main)
-            .sink { [weak self] pref in
-                self?.popover.appearance = pref.nsAppearance
+            .sink { [weak self, weak store] pref in
+                guard let self, let store else { return }
+                self.popover.appearance = CNSurfaceTokens.resolvedNSAppearance(for: pref, skin: store.effectiveVisualSkin)
             }
             .store(in: &cancellables)
+
+        Publishers.CombineLatest4(
+            store.$preferredVisualSkin,
+            store.$isCosmicPreviewActive,
+            store.$proLicenseOverview,
+            store.$forcedVisualSkinOverride
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self, weak store] _, _, _, _ in
+            guard let self, let store else { return }
+            self.popover.appearance = CNSurfaceTokens.resolvedNSAppearance(for: store.appearancePreference, skin: store.effectiveVisualSkin)
+        }
+        .store(in: &cancellables)
 
         store.$menuBarConfiguration
             .receive(on: RunLoop.main)
@@ -1638,7 +1668,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
 
         activePopoverAnchorButton = sender
         store.setMenuBarPopoverVisible(true)
-        popover.appearance = store.appearancePreference.nsAppearance
+        popover.appearance = CNSurfaceTokens.resolvedNSAppearance(for: store.appearancePreference, skin: store.effectiveVisualSkin)
         popover.contentViewController = NSHostingController(
             rootView: MenuBarMonitorPopoverHost(
                 store: store,
@@ -1883,7 +1913,11 @@ private struct MenuBarMonitorPopoverHost: View {
         )
         .environmentObject(store)
         .environment(\.cnVisualSkin, store.effectiveVisualSkin)
-        .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+        .tint(store.effectiveVisualSkin == .cosmic ? CNSurfaceTokens.cosmicAmberGold : nil)
+        // The Cosmic Sovereign skin is a warm-obsidian dark surface; never pair it with light ink.
+        .preferredColorScheme(CNSurfaceTokens.resolvedColorScheme(for: store.appearancePreference, skin: store.effectiveVisualSkin))
+        // Re-identify the popover root on skin change so every cached token re-resolves instantly.
+        .id(store.effectiveVisualSkin)
     }
 }
 
@@ -1914,31 +1948,45 @@ struct MenuBarMonitorPopover: View {
         ZStack {
             // Classic high-contrast solid canvas vs Aurora Obsidian/Porcelain radial glow
             CNSurfaceTokens.resolvedSceneBase(for: popoverColorScheme, skin: visualSkin)
-            if !isClassic {
+            if visualSkin == .cosmic {
+                // Opaque warm-obsidian backplate with a single faint copper key-light (zero cool wash).
+                CNSurfaceTokens.cosmicObsidianGlass.opacity(0.97)
+                RadialGradient(
+                    colors: [
+                        CNSurfaceTokens.cosmicAmberGold.opacity(0.10),
+                        CNSurfaceTokens.cosmicCopperGlow.opacity(0.04),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.14, y: 0.0),
+                    startRadius: 8,
+                    endRadius: 270
+                )
+            } else if !isClassic {
                 if isDark {
                     RadialGradient(
                         colors: [
-                            CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.11),
-                            CNSurfaceTokens.auroraIce(for: .dark).opacity(0.06),
+                            CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.18),
+                            CNSurfaceTokens.auroraIce(for: .dark).opacity(0.10),
                             Color.clear
                         ],
-                        center: UnitPoint(x: 0.16, y: 0.0),
+                        center: UnitPoint(x: 0.14, y: 0.0),
                         startRadius: 8,
-                        endRadius: 260
+                        endRadius: 270
                     )
                     RadialGradient(
                         colors: [
-                            CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.08),
+                            CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.14),
+                            CNSurfaceTokens.auroraAmber(for: .dark).opacity(0.05),
                             Color.clear
                         ],
                         center: UnitPoint(x: 0.88, y: 0.08),
                         startRadius: 6,
-                        endRadius: 210
+                        endRadius: 220
                     )
                 } else {
                     RadialGradient(
                         colors: [
-                            CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.08),
+                            CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.12),
                             Color.clear
                         ],
                         center: UnitPoint(x: 0.14, y: 0.0),
@@ -1947,7 +1995,8 @@ struct MenuBarMonitorPopover: View {
                     )
                     RadialGradient(
                         colors: [
-                            CNSurfaceTokens.auroraIce(for: .light).opacity(0.09),
+                            CNSurfaceTokens.auroraIce(for: .light).opacity(0.13),
+                            CNSurfaceTokens.auroraAmber(for: .light).opacity(0.06),
                             Color.clear
                         ],
                         center: UnitPoint(x: 0.88, y: 0.06),
@@ -1955,6 +2004,12 @@ struct MenuBarMonitorPopover: View {
                         endRadius: 240
                     )
                 }
+                CNStarshipCornerReticles(
+                    colorScheme: popoverColorScheme,
+                    armLength: 8.5,
+                    inset: 7,
+                    lineWidth: 1.1
+                )
             }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -2148,7 +2203,11 @@ struct MenuBarMonitorPopover: View {
         return CNL10n.string("查看版本说明和更新选项")
     }
 
-    @Environment(\.colorScheme) private var popoverColorScheme
+    @Environment(\.colorScheme) private var rawPopoverColorScheme
+
+    private var popoverColorScheme: ColorScheme {
+        CNSurfaceTokens.resolvedEffectiveColorScheme(rawPopoverColorScheme, skin: visualSkin)
+    }
 
     private var updateTitaniumTint: Color {
         popoverColorScheme == .dark
@@ -2217,10 +2276,10 @@ struct MenuBarMonitorPopover: View {
         let isRunning = runtime != nil || store.localModelDiscoveryPhase == .runningHealthy
         let tint: Color = {
             switch store.localModelDiscoveryPhase {
-            case .runningHealthy: return CNTheme.success
+            case .runningHealthy: return CNTheme.success(for: visualSkin)
             case .runningUnverified: return CNTheme.warning
             case .failed: return CNTheme.danger
-            case .discovering: return CNTheme.cyan
+            case .discovering: return CNTheme.accent(for: visualSkin)
             case .unknown, .stopped: return .secondary
             }
         }()
@@ -2307,7 +2366,7 @@ struct MenuBarMonitorPopover: View {
             HStack(spacing: 6) {
                 Image(systemName: "shield.lefthalf.filled")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle((orphanCount + lanPortCount) > 0 ? CNTheme.warning : CNTheme.cyan)
+                    .foregroundStyle((orphanCount + lanPortCount) > 0 ? CNTheme.warning : CNTheme.accent(for: visualSkin))
                 Text("运行守卫与活跃端口")
                     .font(.caption.weight(.semibold))
                 Spacer()
@@ -2387,7 +2446,7 @@ struct MenuBarMonitorPopover: View {
                                 HStack(spacing: 7) {
                                     Text(verbatim: ":\(entry.port)")
                                         .font(.caption.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(entry.isExposedToLAN ? CNTheme.warning : CNTheme.cyan)
+                                        .foregroundStyle(entry.isExposedToLAN ? CNTheme.warning : CNTheme.accent(for: visualSkin))
                                         .lineLimit(1)
                                         .fixedSize(horizontal: true, vertical: false)
                                         .frame(minWidth: 50, alignment: .leading)
@@ -2436,7 +2495,7 @@ struct MenuBarMonitorPopover: View {
                             } label: {
                                 Image(systemName: copiedPortNumber == entry.port ? "checkmark" : "doc.on.doc")
                                     .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(copiedPortNumber == entry.port ? CNTheme.success : .secondary)
+                                    .foregroundStyle(copiedPortNumber == entry.port ? CNTheme.success(for: visualSkin) : .secondary)
                                     .frame(width: 22, height: 22)
                                     .contentShape(Rectangle())
                             }
@@ -2503,7 +2562,7 @@ struct MenuBarMonitorPopover: View {
                     topApplicationListCard(
                         title: "内存占用前 5",
                         symbol: "memorychip",
-                        tint: CNTheme.mint,
+                        tint: CNTheme.accentSecondary(for: visualSkin),
                         groups: store.topMemoryApplicationGroups,
                         sortMode: .memory
                     )
@@ -2718,7 +2777,10 @@ struct MenuBarMonitorPopover: View {
                     .allowsHitTesting(false)
             } else if viewModel.focusedMetric == metric {
                 RoundedRectangle(cornerRadius: CNSurfaceTokens.innerBlockRadius, style: .continuous)
-                    .strokeBorder(CNSurfaceTokens.auroraIce(for: popoverColorScheme).opacity(0.45), lineWidth: 0.9)
+                    .strokeBorder(
+                        (visualSkin == .cosmic ? CNTheme.accent(for: .cosmic) : CNSurfaceTokens.auroraIce(for: popoverColorScheme)).opacity(0.45),
+                        lineWidth: 0.9
+                    )
                     .allowsHitTesting(false)
             }
         }
@@ -2732,14 +2794,17 @@ struct MiniTrend: View {
     let tint: Color
     var isAlert: Bool = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cnVisualSkin) private var visualSkin
 
     var body: some View {
         let isDark = (colorScheme == .dark)
+        let isCosmic = (visualSkin == .cosmic)
         Canvas { context, size in
             let recent = Array(values.suffix(42))
-            let emerald = CNSurfaceTokens.auroraEmerald(for: colorScheme)
-            let ice = CNSurfaceTokens.auroraIce(for: colorScheme)
-            let indigo = CNSurfaceTokens.auroraIndigo(for: colorScheme)
+            // Cosmic: per-metric warm tint ramp (copper → metric amber → champagne); never the cool aurora triad.
+            let emerald = isCosmic ? tint.opacity(0.70) : CNSurfaceTokens.auroraEmerald(for: colorScheme)
+            let ice = isCosmic ? tint : CNSurfaceTokens.auroraIce(for: colorScheme)
+            let indigo = isCosmic ? CNSurfaceTokens.cosmicChampagne : CNSurfaceTokens.auroraIndigo(for: colorScheme)
             let alertColor = tint
 
             guard recent.count > 1 else {
@@ -2777,8 +2842,21 @@ struct MiniTrend: View {
             var linePath = Path()
             if let first = points.first {
                 linePath.move(to: first)
-                for pt in points.dropFirst() {
-                    linePath.addLine(to: pt)
+                if isCosmic && points.count > 2 {
+                    // Natural smooth Catmull-Rom flow (no hard triangular saw-tooth corners).
+                    for idx in 0..<(points.count - 1) {
+                        let p0 = points[max(0, idx - 1)]
+                        let p1 = points[idx]
+                        let p2 = points[idx + 1]
+                        let p3 = points[min(points.count - 1, idx + 2)]
+                        let c1 = CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6)
+                        let c2 = CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6)
+                        linePath.addCurve(to: p2, control1: c1, control2: c2)
+                    }
+                } else {
+                    for pt in points.dropFirst() {
+                        linePath.addLine(to: pt)
+                    }
                 }
             }
 

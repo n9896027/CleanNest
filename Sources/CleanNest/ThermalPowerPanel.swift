@@ -204,7 +204,7 @@ struct ThermalMenuBarPill: View {
                         .foregroundStyle(accent)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
-                    Text(pill.peakCelsiusText.map { $0 + "°" } ?? "—")
+                    Text(pill.peakCelsiusText.map { $0 + "°C" } ?? "—")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(CNSurfaceTokens.auroraIce(for: colorScheme))
@@ -259,7 +259,7 @@ struct ThermalMenuBarPill: View {
 
     private var accessibilityValue: String {
         let watts = pill.systemWattsText.map { CNL10n.format("整机功耗 %@", $0 + " W") } ?? CNL10n.string("未取得整机功耗")
-        let peak = pill.peakCelsiusText.map { CNL10n.format("峰值核心 %@", $0 + "°") } ?? CNL10n.string("未取得核心温度")
+        let peak = pill.peakCelsiusText.map { CNL10n.format("峰值核心 %@", $0 + "°C") } ?? CNL10n.string("未取得核心温度")
         return watts + "，" + peak
     }
 
@@ -360,10 +360,10 @@ private struct OpticalPowerCore: View {
                 let lit = index < model.illuminatedTickCount
                 var path = Path()
                 let inner = radius - (lit ? 9 : 6)
-                path.move(to: CGPoint(x: center.x + CGFloat(cos(angle)) * inner, y: center.y + CGFloat(sin(angle)) * inner))
+                path.move(to: CGPoint(x: center.x + CGFloat(Foundation.cos(angle)) * inner, y: center.y + CGFloat(Foundation.sin(angle)) * inner))
                 path.addLine(to: CGPoint(
-                    x: center.x + CGFloat(cos(angle)) * (radius - 1),
-                    y: center.y + CGFloat(sin(angle)) * (radius - 1)
+                    x: center.x + CGFloat(Foundation.cos(angle)) * (radius - 1),
+                    y: center.y + CGFloat(Foundation.sin(angle)) * (radius - 1)
                 ))
                 context.stroke(
                     path,
@@ -843,6 +843,15 @@ private struct AlignedThermalChart: View {
     }
 
     private func color(_ channel: ThermalChartChannel) -> Color {
+        if CNThemeSkinContext.isCosmic {
+            switch channel {
+            case .cpu: return CNSurfaceTokens.cosmicWarmAmber(for: colorScheme)
+            case .gpu: return CNSurfaceTokens.cosmicWarmChampagne(for: colorScheme)
+            case .nvme: return CNTheme.haloAmber
+            case .battery: return CNSurfaceTokens.cosmicWarmCopper(for: colorScheme)
+            case .fan: return CNTheme.forestInk.opacity(0.72)
+            }
+        }
         if colorScheme == .light {
             switch channel {
             case .cpu:

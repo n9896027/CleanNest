@@ -3,7 +3,7 @@ import SwiftUI
 /// Bottom-center floating L2 glass pill navigation bar housing all 6 workspaces.
 /// - Selected pill morphs via `matchedGeometryEffect` + `CNMotion.jelly` (`spring(0.4, bounce: 0.3)`),
 ///   accompanied by a 1.5x-area Ice Cyan underside soft glow (`blur(12)`) and optical bottom rim refraction.
-/// - Pointer hover gently attracts each icon up to `<= 3pt` toward the cursor (`spring(0.25, 0.2)`).
+/// - Hover keeps every icon anchored in place (zero magnetic displacement) with subtle static pill highlight.
 /// - Keyboard `⌘1–6` & `⌘,` switches strictly execute with zero animation (direct jump).
 struct FloatingPillNav: View {
     @EnvironmentObject private var store: AppStore
@@ -22,7 +22,6 @@ struct FloatingPillNav: View {
     @State private var itemFrames: [PrimaryWorkspace: CGRect] = [:]
     @State private var navFrameInWindow: CGRect = .zero
     @State private var hoveredItem: PrimaryWorkspace?
-    @State private var hoverLocalPoint: [PrimaryWorkspace: CGPoint] = [:]
 
     static let orderedWorkspaces: [PrimaryWorkspace] = [
         .home, .storage, .runtime, .system, .pro, .settings
@@ -75,7 +74,7 @@ struct FloatingPillNav: View {
         }
         .cnGlassCapsule(.l2Floating)
         .overlay {
-            // Optical bottom-rim multi-spectral aurora refraction aligned under the active jelly pill (Aurora only).
+            // Optical bottom-rim refraction aligned under the active jelly pill (Aurora vs warm-copper Cosmic).
             if visualSkin == .aurora {
                 Capsule()
                     .strokeBorder(
@@ -93,45 +92,81 @@ struct FloatingPillNav: View {
                         lineWidth: 1.35
                     )
                     .allowsHitTesting(false)
+            } else if visualSkin == .cosmic {
+                Capsule()
+                    .strokeBorder(
+                        RadialGradient(
+                            colors: [
+                                CNSurfaceTokens.cosmicChampagne.opacity(0.55),
+                                CNSurfaceTokens.cosmicAmberGold.opacity(0.62),
+                                CNSurfaceTokens.cosmicCopperGlow.opacity(0.28),
+                                Color.clear
+                            ],
+                            center: UnitPoint(x: selectedItemCenterXNormalized, y: 1.0),
+                            startRadius: 4,
+                            endRadius: 120
+                        ),
+                        lineWidth: 0.9
+                    )
+                    .allowsHitTesting(false)
             }
         }
         .background(alignment: .bottom) {
-            // 1.5x pill-area underside soft multi-spectral night aurora glow beneath the floating track.
+            // 1.5x pill-area underside soft glow beneath the floating track (Aurora spectral vs Cosmic warm copper).
             if !suppressesAmbientGlow, let activeFrame = itemFrames[activeWorkspace], navFrameInWindow.width > 1 {
                 let offsetX = activeFrame.midX - navFrameInWindow.midX
                 let glowWidth = max(132, activeFrame.width * 1.65)
                 ZStack {
-                    Ellipse()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.52 : 0.30),
-                                    CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.54 : 0.32),
-                                    CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(colorScheme == .dark ? 0.42 : 0.22)
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
+                    if visualSkin == .cosmic {
+                        Ellipse()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        CNSurfaceTokens.cosmicCopperGlow.opacity(0.22),
+                                        CNSurfaceTokens.cosmicAmberGold.opacity(0.32),
+                                        CNSurfaceTokens.cosmicCopperGlow.opacity(0.18)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
                             )
-                        )
-                        .frame(width: glowWidth, height: 30)
-                        .blur(radius: 13)
-                        .offset(x: offsetX, y: 12)
+                            .frame(width: glowWidth, height: 24)
+                            .blur(radius: 12)
+                            .offset(x: offsetX, y: 10)
+                    } else {
+                        Ellipse()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.34 : 0.22),
+                                        CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.36 : 0.24),
+                                        CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(colorScheme == .dark ? 0.26 : 0.16)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            // Contained underside glow: stays tucked under the dock instead of spilling to the window edge.
+                            .frame(width: glowWidth * 0.86, height: 20)
+                            .blur(radius: 10)
+                            .offset(x: offsetX, y: 6)
 
-                    Ellipse()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.36 : 0.20),
-                                    Color.clear
-                                ],
-                                center: .center,
-                                startRadius: 1,
-                                endRadius: activeFrame.width * 0.55
+                        Ellipse()
+                            .fill(
+                                RadialGradient(
+                                    colors: [
+                                        CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.24 : 0.16),
+                                        Color.clear
+                                    ],
+                                    center: .center,
+                                    startRadius: 1,
+                                    endRadius: activeFrame.width * 0.55
+                                )
                             )
-                        )
-                        .frame(width: activeFrame.width * 1.15, height: 18)
-                        .blur(radius: 8)
-                        .offset(x: offsetX, y: 7)
+                            .frame(width: activeFrame.width * 1.05, height: 14)
+                            .blur(radius: 7)
+                            .offset(x: offsetX, y: 4)
+                    }
                 }
                 .allowsHitTesting(false)
             }
@@ -140,7 +175,6 @@ struct FloatingPillNav: View {
 
     private func navItemButton(_ workspace: PrimaryWorkspace) -> some View {
         let isSelected = activeWorkspace == workspace
-        let magneticOffset = computeMagneticOffset(for: workspace)
         let isHovered = isItemHovered(workspace)
 
         return Button {
@@ -163,11 +197,6 @@ struct FloatingPillNav: View {
                                 ? Color.white
                                 : (colorScheme == .dark ? Color.white : CNSurfaceTokens.primaryInk(for: colorScheme)))
                             : (isHovered ? CNSurfaceTokens.primaryInk(for: colorScheme) : CNSurfaceTokens.secondaryInk(for: colorScheme))
-                    )
-                    .offset(magneticOffset)
-                    .animation(
-                        CNMotion.resolved(CNMotion.magnetic, gate: gate, reduceMotion: reduceMotion),
-                        value: magneticOffset
                     )
 
                 Text(verbatim: Self.shortLabel(for: workspace))
@@ -214,15 +243,14 @@ struct FloatingPillNav: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .onContinuousHover(coordinateSpace: .local) { phase in
+        // No system focus ring: it refracted a cool blue halo around the selected "首页" pill.
+        .focusEffectDisabled()
+        .onHover { hovering in
             guard gate.isLive, surfaceState.syntheticCursorPoint == nil else { return }
-            switch phase {
-            case .active(let pt):
+            if hovering {
                 hoveredItem = workspace
-                hoverLocalPoint[workspace] = pt
-            case .ended:
-                if hoveredItem == workspace { hoveredItem = nil }
-                hoverLocalPoint.removeValue(forKey: workspace)
+            } else if hoveredItem == workspace {
+                hoveredItem = nil
             }
         }
         .help(
@@ -238,6 +266,41 @@ struct FloatingPillNav: View {
         if visualSkin == .classic {
             Capsule()
                 .fill(CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
+        } else if visualSkin == .cosmic {
+            ZStack {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                CNSurfaceTokens.cosmicCopperGlow.opacity(0.32),
+                                CNSurfaceTokens.cosmicAmberGold.opacity(0.28),
+                                CNSurfaceTokens.cosmicObsidianGlass.opacity(0.76)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                CNSurfaceTokens.cosmicChampagne.opacity(0.84),
+                                CNSurfaceTokens.cosmicAmberGold.opacity(0.82),
+                                CNSurfaceTokens.cosmicCopperGlow.opacity(0.54)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.0
+                    )
+            }
+            .cnLiquidGlassLens(isCapsule: true, intensity: 1.0)
+            .shadow(
+                color: CNSurfaceTokens.cosmicAmberGold.opacity(0.28),
+                radius: 10,
+                y: 3
+            )
+            .modifier(NavPillMatchedGeometry(id: "cn.floatingNav.pill", namespace: pillNamespace, enabled: !isReduced))
         } else {
             ZStack {
                 // Jelly pill interior aurora optics (emerald -> ice blue -> nebula indigo glaze).
@@ -246,39 +309,40 @@ struct FloatingPillNav: View {
                         LinearGradient(
                             colors: colorScheme == .dark
                                 ? [
-                                    CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.26),
-                                    CNSurfaceTokens.auroraIce(for: .dark).opacity(0.28),
-                                    CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.32)
+                                    CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.30),
+                                    CNSurfaceTokens.auroraIce(for: .dark).opacity(0.32),
+                                    CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.36)
                                 ]
                                 : [
                                     Color.white.opacity(0.96),
-                                    CNSurfaceTokens.auroraIce(for: .light).opacity(0.14),
-                                    CNSurfaceTokens.auroraIndigo(for: .light).opacity(0.10)
+                                    CNSurfaceTokens.auroraIce(for: .light).opacity(0.16),
+                                    CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.12)
                                 ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     )
-                // Top inner specular aurora glass rim
+                // Top inner specular aurora glass rim + chromatic Fresnel edge
                 Capsule()
                     .strokeBorder(
                         LinearGradient(
                             colors: colorScheme == .dark
                                 ? [
-                                    CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.55),
-                                    CNSurfaceTokens.auroraIce(for: .dark).opacity(0.40),
-                                    CNSurfaceTokens.auroraViolet(for: .dark).opacity(0.35)
+                                    CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.78),
+                                    CNSurfaceTokens.auroraIce(for: .dark).opacity(0.68),
+                                    CNSurfaceTokens.auroraAmber(for: .dark).opacity(0.45)
                                 ]
-                                : [Color.white, CNSurfaceTokens.auroraIce(for: .light).opacity(0.32)],
+                                : [Color.white, CNSurfaceTokens.auroraIce(for: .light).opacity(0.45)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        lineWidth: 1
+                        lineWidth: 1.15
                     )
             }
+            .cnLiquidGlassLens(isCapsule: true, intensity: 1.15)
             .shadow(
-                color: CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.34 : 0.16),
-                radius: 10,
+                color: CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.42 : 0.18),
+                radius: 12,
                 y: 4
             )
             .modifier(NavPillMatchedGeometry(id: "cn.floatingNav.pill", namespace: pillNamespace, enabled: !isReduced))
@@ -294,29 +358,11 @@ struct FloatingPillNav: View {
         return hoveredItem == workspace
     }
 
-    private func computeMagneticOffset(for workspace: PrimaryWorkspace) -> CGSize {
-        guard gate.isLive, !isReduced, let frame = itemFrames[workspace], frame.width > 1 else {
-            return .zero
-        }
-        let local: CGPoint?
-        if let synthetic = surfaceState.syntheticCursorPoint {
-            let expanded = frame.insetBy(dx: -10, dy: -10)
-            if expanded.contains(synthetic) {
-                local = CGPoint(x: synthetic.x - frame.minX, y: synthetic.y - frame.minY)
-            } else {
-                local = nil
-            }
-        } else if hoveredItem == workspace {
-            local = hoverLocalPoint[workspace]
-        } else {
-            local = nil
-        }
-        guard let local else { return .zero }
-        let dx = (local.x - frame.width * 0.5) / max(1, frame.width * 0.5)
-        let dy = (local.y - frame.height * 0.5) / max(1, frame.height * 0.5)
-        let clampedX = max(-3.0, min(3.0, dx * 3.0))
-        let clampedY = max(-2.5, min(2.5, dy * 2.5))
-        return CGSize(width: clampedX, height: clampedY)
+    /// Navigation icons remain strictly anchored on pointer hover (zero magnetic displacement).
+    static func magneticHoverOffset(localPoint: CGPoint?, itemSize: CGSize) -> CGSize {
+        _ = localPoint
+        _ = itemSize
+        return .zero
     }
 
     static func shortLabel(for workspace: PrimaryWorkspace) -> String {

@@ -34,6 +34,13 @@ extension AppStore {
             return "正在发现本地模型"
         case .runningHealthy:
             let count = localModelRuntimeSnapshot.healthyInstances.count
+            // Services ≠ models: one oMLX service can host several loaded models (the capsule counts models).
+            let modelCount = Set(localModelRuntimeSnapshot.healthyInstances.flatMap { instance in
+                ([instance.defaultModelID].compactMap { $0 } + instance.modelIDs).filter { !$0.isEmpty }
+            }).count
+            if count == 1 && modelCount > 1 {
+                return CNL10n.format("1 个模型服务运行中 · 已载入 %@ 个模型", String(describing: modelCount))
+            }
             return count == 1 ? "1 个模型服务健康运行" : CNL10n.format("%@ 个模型服务健康运行", String(describing: count))
         case .runningUnverified:
             return "发现运行迹象，等待确认"

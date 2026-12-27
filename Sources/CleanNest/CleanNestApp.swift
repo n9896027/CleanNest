@@ -94,9 +94,12 @@ final class CleanNestSceneState: ObservableObject {
         self.store = store
         let skinChange = Publishers.CombineLatest4(
             store.$preferredVisualSkin.removeDuplicates(),
-            store.$isAuroraPreviewActive.removeDuplicates(),
+            store.$isCosmicPreviewActive.removeDuplicates(),
             store.$proLicenseOverview.map(\.isProUnlocked).removeDuplicates(),
-            store.$forcedVisualSkinOverride.removeDuplicates()
+            Publishers.CombineLatest(
+                store.$forcedVisualSkinOverride.removeDuplicates(),
+                store.$kunpengRoamMode.removeDuplicates()
+            )
         )
         .map { _ in () }
 
@@ -118,8 +121,8 @@ struct CleanNestApp: App {
     @NSApplicationDelegateAdaptor(CleanNestAppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @StateObject private var sceneState = CleanNestSceneState(store: AppStore())
-    @State private var liveSurfaceGate = LiveSurfaceGate(observeSystem: true)
-    @State private var surfaceState = SurfaceInteractionState()
+    @State private var liveSurfaceGate: LiveSurfaceGate = LiveSurfaceGate(observeSystem: true)
+    @State private var surfaceState: SurfaceInteractionState = SurfaceInteractionState()
 
     var body: some Scene {
         let store = sceneState.store
@@ -129,6 +132,8 @@ struct CleanNestApp: App {
                     RootView()
                         .environmentObject(store)
                         .environment(\.cnVisualSkin, store.effectiveVisualSkin)
+                        .environment(\.cnAuroraMotionTier, store.auroraMotionTier)
+                        .environment(\.cnKunpengRoamMode, store.kunpengRoamMode)
                         .environment(liveSurfaceGate)
                         .environment(surfaceState)
                 } else {
@@ -181,6 +186,7 @@ struct CleanNestApp: App {
                     LiveSurfaceBenchmarkRunner.runIfRequested()
                     return
                 }
+                SnapshotCapture.applySyntheticState(to: surfaceState, gate: liveSurfaceGate)
                 SnapshotCapture.captureIfRequested(store: store)
                 MemoryBudgetCapture.runIfRequested(store: store)
                 if CleanNestLaunchContext.menuBarOnly {
