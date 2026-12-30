@@ -30,11 +30,11 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 | `cleannest.latest_snapshot` | — | `true` | 最近一次 CPU、内存、磁盘、电池和温度样本 |
 | `cleannest.metric_history` | `limit: 1…2000`、`range: hour/day/week/month` | `true` | 有界的 1 小时、24 小时、7 天或 30 天趋势 |
 | `cleannest.top_processes` | `limit: 1…20` | `true` | 最多 20 个近似内存足迹；无命令行参数和可执行路径 |
-| `cleannest.disk_evidence` | `limit: 1…32` | `true` | 最近一次显式磁盘分析生成的脱敏元数据证据 |
-| `cleannest.cleanup_preview` | `limit: 1…64` | `true` | 最近一次清理扫描的 token 化预览 |
+| `cleannest.disk_evidence` | `fresh: boolean`、`limit: 1…32` | `true` | 最近一次显式磁盘分析生成的脱敏元数据证据，附带 `lstat` 存活校验与 `captured_at`/`stale_seconds`/`is_stale`/`source` 新鲜度头 |
+| `cleannest.cleanup_preview` | `fresh: boolean`、`limit: 1…64` | `true` | 最近一次清理扫描的 token 化预览，自动执行 `lstat` 存活校验与 15 分钟 TTL 检查，失效或传入 `fresh=true` 时回退有界实时扫描 |
 | `cleannest.activity_log` | `limit: 1…50` | `true` | 有界的活动记录，主目录路径替换为 `~` |
-| `cleannest.local_models` | `limit: 1…32` | `true` | 跨 Ollama、Hugging Face、LM Studio 与 MLX 的去重模型磁盘账本与共享层。已有持久化快照时 `source` 为 `persisted_snapshot`，只刷新活跃运行态锁（`runtime_correlation` = `persisted_snapshot_live_runtime`，不重新遍历磁盘；持久化条目不含绝对路径，关联使用显示名、Ollama 标签、Hugging Face 仓库 ID，以及实时扫描仍保留的路径）。无快照时执行有界实时扫描（`source` 与 `runtime_correlation` 均为 `live_bounded_scan`）。两条路径都经 `ActiveLocalModelMatcher` 关联 `LocalModelRuntimeDiscovery` 的有界运行态，路径脱敏为 `~` |
-| `cleannest.system_data_summary` | `limit: 1…40` | `true` | 常见开发缓存、包管理器仓库、模拟器与模型目录的有界占用摘要（不触发受保护目录授权弹窗） |
+| `cleannest.local_models` | `fresh: boolean`、`limit: 1…32` | `true` | 跨 Ollama、Hugging Face、LM Studio 与 MLX 的去重模型磁盘账本与共享层。持久化快照先做 `lstat` 存活校验与 15 分钟 TTL 检查；发现已删路径、超 TTL 或 `fresh=true` 时自动执行有界实时扫描（`source: live_scan | validated_cache | persisted_snapshot`），路径脱敏为 `~` |
+| `cleannest.system_data_summary` | `fresh: boolean`、`limit: 1…40` | `true` | 常见开发缓存、包管理器仓库、模拟器与模型目录的有界占用摘要（不触发受保护目录授权弹窗），超过 1 小时 TTL 或传入 `fresh=true` 时自动刷新 |
 | `cleannest.agent_process_tree` | `limit: 1…100`、`orphans_only: boolean` | `true` | 本机 AI Agent、MCP 子进程与失去宿主父进程的静置孤儿进程树（命令行与路径脱敏） |
 | `cleannest.listening_ports` | `lan_only: boolean`、`limit: 1…100`、`port: 1…65535`、`worktrees_only: boolean` | `true` | 零子进程 Darwin 套接字监听端口雷达、Git Worktree 反向归属与局域网暴露标记 |
 | `cleannest.memory_sandbox` | — | `true` | Apple Silicon 5 路统一内存预算沙箱（Wired / Active / Compressed / Model / Free）与 `3B–120B` 模型适配评估，并附带只读 `power_telemetry`、`cpu_cluster_frequencies`、`thermal_throttle_attribution` 与 10 分钟 `thermal_series`（读不到的传感器为 null，不插值） |
@@ -60,7 +60,7 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 
 ## 协议兼容
 
-服务支持 MCP `2026-07-28` 的 `server/discover` 和逐请求版本元数据，同时兼容仍采用 `initialize` 的 `2025-11-25`、`2025-06-18` 与 `2025-03-26` 客户端。旧版客户端在 `initialize.params` 中提供受支持的 `protocolVersion`、对象 `capabilities` 和含非空字符串 `name`、`version` 的 `clientInfo`，随后发送无 ID 的 `notifications/initialized`。新版客户端在每次请求的 `params._meta` 中提供 `"io.modelcontextprotocol/protocolVersion": "2026-07-28"`。无 ID 的通知不返回响应，也不调用工具。
+服务支持 MCP `2026-07-28` 的 `server/discover` 和逐请求版本元数据，同时兼容仍采用 `initialize` 的 `2025-11-25`、`2025-06-18`、`2025-03-26` 与 `2024-11-05` 客户端，并按标准降级协商规则响应合法 `YYYY-MM-DD` 日期版本（早于 `2024-11-05` 回落至 `2024-11-05`，其余未精确命中日期回落至 `2025-11-25`）。旧版客户端在 `initialize.params` 中提供合法 `protocolVersion`、对象 `capabilities` 和含非空字符串 `name`、`version` 的 `clientInfo`，随后发送无 ID 的 `notifications/initialized`。新版客户端在每次请求的 `params._meta` 中提供 `"io.modelcontextprotocol/protocolVersion": "2026-07-28"`。无 ID 的通知不返回响应，也不调用工具。
 
 每行接收一个 UTF-8 JSON-RPC 2.0 对象，不接受批量请求。请求 ID 使用字符串或绝对值不超过 9007199254740991 的整数。每行最多 1 MiB，最多嵌套 32 层。为避免浮点舍入，含小数点或指数的数字最多 15 个数字字符（包括指数）。重复键、尾逗号、非法 JSON 和超出解码限制的值返回 `-32700`。超长行排空至换行并返回一次 `-32600`，后续行独立处理。
 

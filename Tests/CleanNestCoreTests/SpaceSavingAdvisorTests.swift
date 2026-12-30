@@ -1923,7 +1923,7 @@ final class SpaceSavingAdvisorTests: XCTestCase {
         XCTAssertEqual(modelsResult["isError"], .bool(false))
         let modelsContent = try XCTUnwrap(modelsResult["structuredContent"]?.objectValue)
 
-        XCTAssertEqual(modelsContent["source"], .string("live_bounded_scan"))
+        XCTAssertEqual(modelsContent["source"], .string("live_scan"))
         XCTAssertEqual(modelsContent["locked_entry_count"], .number(1))
         XCTAssertEqual(modelsContent["unlocked_exclusive_bytes"], .number(Double(expectedDormantBytes)))
 

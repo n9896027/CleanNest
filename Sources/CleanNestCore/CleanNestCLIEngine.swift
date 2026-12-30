@@ -688,7 +688,8 @@ public struct CleanNestCLIRunner: Sendable {
             if let provider = hostScannerOverrides.systemDataProvider {
                 return await provider(stdHome, systemDataURL)
             }
-            if let persisted = try? SystemDataReportPersistence.load(from: systemDataURL, homeDirectory: stdHome) {
+            if let persisted = try? SystemDataReportPersistence.load(from: systemDataURL, homeDirectory: stdHome),
+               Date().timeIntervalSince(persisted.capturedAt) <= ReadOnlyMCPServer.systemDataSnapshotTTL {
                 return persisted
             }
             return try? await SystemDataScanner(maximumEntriesPerLocation: 25_000).scan(
