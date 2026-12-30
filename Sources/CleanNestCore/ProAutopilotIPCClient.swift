@@ -274,13 +274,13 @@ public enum ProAutopilotIPCError: LocalizedError, Equatable, Sendable {
         case .socketPathTooLong:
             return "IPC 套接字路径超出系统上限。"
         case .connectionFailed(let detail):
-            return "无法连接 CleanNest 本地执行代理：\(detail)"
+            return CoreText.format("无法连接 CleanNest 本地执行代理：%@", detail)
         case .frameTooLarge:
             return "IPC 消息帧超过 256 KiB 安全上限。"
         case .protocolViolation(let detail):
-            return "IPC 协议校验失败：\(detail)"
+            return CoreText.format("IPC 协议校验失败：%@", detail)
         case .brokerUnavailable(let detail):
-            return "CleanNest 主应用代理暂未就绪：\(detail)"
+            return CoreText.format("CleanNest 主应用代理暂未就绪：%@", detail)
         }
     }
 }

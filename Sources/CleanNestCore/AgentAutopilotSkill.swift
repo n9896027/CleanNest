@@ -212,7 +212,7 @@ public struct AgentAutopilotSkillInspector: Sendable {
             displayPath: target.relativeDirectoryDisplayPath,
             state: .conflictNonCleanNest(
                 symlinkPath: installURL.path,
-                detail: "既有软链指向外部目录（\(resolvedDestination)），拒绝覆盖。"
+                detail: CoreText.format("既有软链指向外部目录（%@），拒绝覆盖。", resolvedDestination)
             )
         )
     }

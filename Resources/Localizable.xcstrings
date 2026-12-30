@@ -160548,6 +160548,1128 @@
           }
         }
       }
+    },
+    "\"\"\"\n            // 目标文件：\\(client.relativeConfigDisplayPath)（\\(existingFilePresent ? \"备份原文件后无损合并\" : \"新建 0600 权限文件\")）\n            // 既有服务：\\(siblingSummary)\n            {\n              \"mcp\": {\n            +   \"cleannest\": {\n            +     \"type\": \"local\",\n            +     \"command\": [\"\\(executablePath)\"],\n            +     \"enabled\": true\n            +   }\n              }\n            }\n            \"\"\"": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"\"\"\n            // Target file: \\(client.relativeConfigDisplayPath) (\\(existingFilePresent ? \"Back up original file and merge losslessly\" : \"Create new 0600 file\"))\n            // Existing servers: \\(siblingSummary)\n            {\n              \"mcp\": {\n            +   \"cleannest\": {\n            +     \"type\": \"local\",\n            +     \"command\": [\"\\(executablePath)\"],\n            +     \"enabled\": true\n            +   }\n              }\n            }\n            \"\"\""
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"\"\"\n            // 目标文件：\\(client.relativeConfigDisplayPath)（\\(existingFilePresent ? \"备份原文件后无损合并\" : \"新建 0600 权限文件\")）\n            // 既有服务：\\(siblingSummary)\n            {\n              \"mcp\": {\n            +   \"cleannest\": {\n            +     \"type\": \"local\",\n            +     \"command\": [\"\\(executablePath)\"],\n            +     \"enabled\": true\n            +   }\n              }\n            }\n            \"\"\""
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"\"\"\n            // 目標檔案：\\(client.relativeConfigDisplayPath)（\\(existingFilePresent ? \"備份原檔案後無損合併\" : \"新建 0600 權限檔案\")）\n            // 既有服務：\\(siblingSummary)\n            {\n              \"mcp\": {\n            +   \"cleannest\": {\n            +     \"type\": \"local\",\n            +     \"command\": [\"\\(executablePath)\"],\n            +     \"enabled\": true\n            +   }\n              }\n            }\n            \"\"\""
+          }
+        }
+      }
+    },
+    "\"\"\"\n            // 目标文件：\\(client.relativeConfigDisplayPath)（备份原文件后仅移除 mcp.cleannest）\n            // 既有服务：\\(siblingSummary)\n            {\n              \"mcp\": {\n            -   \"cleannest\": { ... }\n              }\n            }\n            \"\"\"": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"\"\"\n            // Target file: \\(client.relativeConfigDisplayPath) (Back up original file and remove only mcp.cleannest)\n            // Existing servers: \\(siblingSummary)\n            {\n              \"mcp\": {\n            -   \"cleannest\": { ... }\n              }\n            }\n            \"\"\""
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"\"\"\n            // 目标文件：\\(client.relativeConfigDisplayPath)（备份原文件后仅移除 mcp.cleannest）\n            // 既有服务：\\(siblingSummary)\n            {\n              \"mcp\": {\n            -   \"cleannest\": { ... }\n              }\n            }\n            \"\"\""
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"\"\"\n            // 目標檔案：\\(client.relativeConfigDisplayPath)（備份原檔案後僅移除 mcp.cleannest）\n            // 既有服務：\\(siblingSummary)\n            {\n              \"mcp\": {\n            -   \"cleannest\": { ... }\n              }\n            }\n            \"\"\""
+          }
+        }
+      }
+    },
+    "%@ 中的 mcp 不是对象，已中止预览。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mcp field in %@ is not an object; preview aborted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 中的 mcp 不是对象，已中止预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 中的 mcp 不是物件，已中止預覽。"
+          }
+        }
+      }
+    },
+    "%@ 历史完结冷会话（%@ 个文件）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ completed cold sessions (%@ files)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 历史完结冷会话（%@ 个文件）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 歷史完結冷會話（%@ 個檔案）"
+          }
+        }
+      }
+    },
+    "%@ 含 JSONC 注释或非标准 JSON，为保护你的原配置已中止自动改写。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ contains JSONC comments or non-standard JSON; automatic rewrite aborted to protect your existing configuration."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 含 JSONC 注释或非标准 JSON，为保护你的原配置已中止自动改写。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 含 JSONC 註解或非標準 JSON，為保護你的原設定已中止自動改寫。"
+          }
+        }
+      }
+    },
+    "CleanNest 主应用代理暂未就绪：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest main app broker is not ready: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest 主应用代理暂未就绪：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest 主應用程式代理暫未就緒：%@"
+          }
+        }
+      }
+    },
+    "CleanNest 主应用未运行且未能自动后台唤醒。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest main app is not running and could not be woken in the background."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest 主应用未运行且未能自动后台唤醒。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest 主應用程式未執行且未能自動於背景喚醒。"
+          }
+        }
+      }
+    },
+    "Homebrew 已安装软件遗留的下载归档（静置 ≥ 24 小时），移入废纸篓不影响已装软件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leftover Homebrew download archives for installed packages (idle >= 24 hours); moving to Trash does not affect installed formulae or casks."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homebrew 已安装软件遗留的下载归档（静置 ≥ 24 小时），移入废纸篓不影响已装软件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homebrew 已安裝軟體遺留的下載封存檔（靜置 ≥ 24 小時），移入垃圾桶不影響已裝軟體"
+          }
+        }
+      }
+    },
+    "IPC 协议校验失败：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPC protocol validation failed: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPC 协议校验失败：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPC 協定校驗失敗：%@"
+          }
+        }
+      }
+    },
+    "IPC 套接字路径超出系统上限。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPC socket path exceeds system length limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPC 套接字路径超出系统上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPC 通訊端路徑超出系統上限。"
+          }
+        }
+      }
+    },
+    "IPC 消息帧超过 256 KiB 安全上限。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPC message frame exceeds the 256 KiB safety limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPC 消息帧超过 256 KiB 安全上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPC 訊息訊框超過 256 KiB 安全上限。"
+          }
+        }
+      }
+    },
+    "Xcode 历史发布归档、设备调试符号或闲置开发工具缓存（正在使用的工具链版本已被自动排除）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historical Xcode release archives, device debug symbols, or idle developer caches (in-use toolchain versions are automatically excluded)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode 历史发布归档、设备调试符号或闲置开发工具缓存（正在使用的工具链版本已被自动排除）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode 歷史發佈封存、裝置偵錯符號或閒置開發工具快取（使用中的工具鏈版本已被自動排除）。"
+          }
+        }
+      }
+    },
+    "refs 已指向更新版本且旧修订独占的静置（≥14 天）权重块，确认无回滚需求后可移入废纸篓。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle (>= 14 days) weight blobs exclusive to older revisions superseded by refs; move to Trash after confirming rollback is unnecessary."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "refs 已指向更新版本且旧修订独占的静置（≥14 天）权重块，确认无回滚需求后可移入废纸篓。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "refs 已指向更新版本且舊修訂獨佔的靜置（≥14 天）權重區塊，確認無回滾需求後可移入垃圾桶。"
+          }
+        }
+      }
+    },
+    "仅归档或清理历史冷会话，不会触碰近期活跃对话、账号凭据与技能配置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archives or cleans only cold historical sessions without touching recent chats, account credentials, or skill configurations."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅归档或清理历史冷会话，不会触碰近期活跃对话、账号凭据与技能配置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅封存或清理歷史冷會話，不會觸碰近期活躍對話、帳號憑證與技能設定。"
+          }
+        }
+      }
+    },
+    "位于 ~/Library/Caches 目录中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Located under ~/Library/Caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位于 ~/Library/Caches 目录中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位於 ~/Library/Caches 目錄中"
+          }
+        }
+      }
+    },
+    "位于 ~/Library/Developer 与开发缓存目录中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Located under ~/Library/Developer and developer cache directories"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位于 ~/Library/Developer 与开发缓存目录中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位於 ~/Library/Developer 與開發快取目錄中"
+          }
+        }
+      }
+    },
+    "位于 ~/Library/Logs 目录中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Located under ~/Library/Logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位于 ~/Library/Logs 目录中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位於 ~/Library/Logs 目錄中"
+          }
+        }
+      }
+    },
+    "位于本机包管理器缓存目录中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Located in local package manager cache directories"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位于本机包管理器缓存目录中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位於本機套件管理器快取目錄中"
+          }
+        }
+      }
+    },
+    "包管理器历史下载缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historical package manager download caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包管理器历史下载缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套件管理器歷史下載快取"
+          }
+        }
+      }
+    },
+    "包管理器在安装依赖时留存的压缩包与注册表缓存，不含项目源码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archives and registry caches left by package managers during dependency installation; contains no project source code."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包管理器在安装依赖时留存的压缩包与注册表缓存，不含项目源码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套件管理器在安裝相依項目時留存的壓縮檔與登錄檔快取，不含專案原始碼。"
+          }
+        }
+      }
+    },
+    "历史大体积应用日志": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large historical application logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史大体积应用日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歷史大體積應用程式日誌"
+          }
+        }
+      }
+    },
+    "历史归档与旧符号移除后不影响现有源码；需要时 Xcode 会重新生成或下载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing historical archives and old symbols does not affect source code; Xcode regenerates or re-downloads them when needed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史归档与旧符号移除后不影响现有源码；需要时 Xcode 会重新生成或下载。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歷史封存與舊符號移除後不影響現有原始碼；需要時 Xcode 會重新產生或下載。"
+          }
+        }
+      }
+    },
+    "含 Xcode 历史归档、调试符号支持或开发工具缓存（活跃在用工具链已自动保护），确认后再移入废纸篓。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes historical Xcode archives, debug symbols, or developer tool caches (active toolchains are automatically protected); confirm before moving to Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含 Xcode 历史归档、调试符号支持或开发工具缓存（活跃在用工具链已自动保护），确认后再移入废纸篓。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含 Xcode 歷史封存、偵錯符號支援或開發工具快取（活躍使用中工具鏈已自動保護），確認後再移入垃圾桶。"
+          }
+        }
+      }
+    },
+    "含 npm、SwiftPM、Cargo、pip 或 Yarn 等包管理器静置下载缓存，确认后再移入废纸篓。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes idle download caches from npm, SwiftPM, Cargo, pip, or Yarn; confirm before moving to Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含 npm、SwiftPM、Cargo、pip 或 Yarn 等包管理器静置下载缓存，确认后再移入废纸篓。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含 npm、SwiftPM、Cargo、pip 或 Yarn 等套件管理器靜置下載快取，確認後再移入垃圾桶。"
+          }
+        }
+      }
+    },
+    "含长期累积的旧应用与服务日志文件，确认无需排障后再移入废纸篓。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes accumulated legacy app and service log files; confirm they are not needed for troubleshooting before moving to Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含长期累积的旧应用与服务日志文件，确认无需排障后再移入废纸篓。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含長期累積的舊應用程式與服務日誌檔案，確認無需排障後再移入垃圾桶。"
+          }
+        }
+      }
+    },
+    "含静置的应用缓存与潜在卸载残留文件，确认后再移入废纸篓。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes idle application caches and potential uninstall leftovers; confirm before moving to Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含静置的应用缓存与潜在卸载残留文件，确认后再移入废纸篓。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含靜置的應用程式快取與潛在解除安裝殘留檔案，確認後再移入垃圾桶。"
+          }
+        }
+      }
+    },
+    "复核 Hugging Face 旧修订独占缓存块": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review Hugging Face stale-revision exclusive cache blobs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复核 Hugging Face 旧修订独占缓存块"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複核 Hugging Face 舊修訂獨佔快取區塊"
+          }
+        }
+      }
+    },
+    "复核包管理器历史下载缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review historical package manager download caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复核包管理器历史下载缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複核套件管理器歷史下載快取"
+          }
+        }
+      }
+    },
+    "复核历史大体积应用日志": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review large historical application logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复核历史大体积应用日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複核歷史大體積應用程式日誌"
+          }
+        }
+      }
+    },
+    "复核应用大体积缓存与卸载残留": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review large app caches and uninstall leftovers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复核应用大体积缓存与卸载残留"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複核應用程式大體積快取與解除安裝殘留"
+          }
+        }
+      }
+    },
+    "复核开发工具缓存与 Xcode 历史归档": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review developer tool caches and historical Xcode archives"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复核开发工具缓存与 Xcode 历史归档"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複核開發工具快取與 Xcode 歷史封存"
+          }
+        }
+      }
+    },
+    "已按硬链与安装清单区分在用共享块与孤立死缓存，可安全清理 Homebrew、uv、pnpm 悬空下载与旧包缓存，不影响已装好的开发工具。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separates active hard-linked shared blocks from orphaned dead caches via installation manifests so stale Homebrew, uv, and pnpm downloads can be safely trashed without breaking installed developer tools."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已按硬链与安装清单区分在用共享块与孤立死缓存，可安全清理 Homebrew、uv、pnpm 悬空下载与旧包缓存，不影响已装好的开发工具。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已依硬連結與安裝清單區分使用中共享區塊與孤立死快取，可安全清理 Homebrew、uv、pnpm 懸空下載與舊套件快取，不影響已裝好的開發工具。"
+          }
+        }
+      }
+    },
+    "已静置超过 24 小时、无进程占用且不再关联活跃模型的旧 KV 缓存目录，移入废纸篓不影响当前推理模型。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stale KV cache directories idle for over 24 hours with no active process handles or linked models; moving to Trash does not affect active inference models."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已静置超过 24 小时、无进程占用且不再关联活跃模型的旧 KV 缓存目录，移入废纸篓不影响当前推理模型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已靜置超過 24 小時、無程序佔用且不再關聯活躍模型的舊 KV 快取目錄，移入垃圾桶不影響目前推理模型。"
+          }
+        }
+      }
+    },
+    "应用或后台服务长期写入的历史运行日志与诊断记录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historical runtime logs and diagnostic records written over time by apps or background services."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用或后台服务长期写入的历史运行日志与诊断记录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "應用程式或背景服務長期寫入的歷史執行日誌與診斷紀錄。"
+          }
+        }
+      }
+    },
+    "应用缓存与历史残留文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application caches and historical leftovers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用缓存与历史残留文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "應用程式快取與歷史殘留檔案"
+          }
+        }
+      }
+    },
+    "应用需要时会自动重建缓存；建议确认后再移入废纸篓。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps automatically rebuild caches when needed; review before moving to Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用需要时会自动重建缓存；建议确认后再移入废纸篓。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "應用程式需要時會自動重建快取；建議確認後再移入垃圾桶。"
+          }
+        }
+      }
+    },
+    "开发工具缓存与历史打包归档": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer tool caches and historical build archives"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开发工具缓存与历史打包归档"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開發工具快取與歷史打包封存"
+          }
+        }
+      }
+    },
+    "所属父/宿主进程 (PID %@) 已被判为孤儿进程，归入同一孤儿进程树可一并回收。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent or host process (PID %@) is classified as orphaned; grouped into the same orphan process tree for coordinated cleanup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所属父/宿主进程 (PID %@) 已被判为孤儿进程，归入同一孤儿进程树可一并回收。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所屬父/宿主程序 (PID %@) 已被判為孤兒程序，歸入同一孤兒程序樹可一併回收。"
+          }
+        }
+      }
+    },
+    "无法读取 OpenCode 配置文件字节。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to read OpenCode configuration file bytes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取 OpenCode 配置文件字节。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取 OpenCode 設定檔位元組。"
+          }
+        }
+      }
+    },
+    "无法连接 CleanNest 本地执行代理：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to connect to the CleanNest local execution broker: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 CleanNest 本地执行代理：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法連線至 CleanNest 本機執行代理：%@"
+          }
+        }
+      }
+    },
+    "既有软链指向外部目录（%@），拒绝覆盖。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Existing symlink points to an external directory (%@); refusing to overwrite."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既有软链指向外部目录（%@），拒绝覆盖。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既有軟連結指向外部目錄（%@），拒絕覆寫。"
+          }
+        }
+      }
+    },
+    "未被任何 snapshots 软链引用且无进程占用的孤立 blob 或中断残留块，移入废纸篓不影响可用模型。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orphaned blobs or incomplete download fragments not referenced by any snapshots symlink and not held open by any process; moving to Trash preserves working models."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未被任何 snapshots 软链引用且无进程占用的孤立 blob 或中断残留块，移入废纸篓不影响可用模型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未被任何 snapshots 軟連結參照且無程序佔用的孤立 blob 或中斷殘留區塊，移入垃圾桶不影響可用模型。"
+          }
+        }
+      }
+    },
+    "查看模型缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspect Model Caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看模型缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視模型快取"
+          }
+        }
+      }
+    },
+    "桌面软件在 Library/Caches 或相关目录留下的长期静置缓存文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long-idle cache files left by desktop apps in Library/Caches or related directories."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面软件在 Library/Caches 或相关目录留下的长期静置缓存文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面軟體在 Library/Caches 或相關目錄留下的長期靜置快取檔案。"
+          }
+        }
+      }
+    },
+    "清理 Hugging Face 脱链孤儿权重块": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean unreferenced Hugging Face orphan weight blobs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理 Hugging Face 脱链孤儿权重块"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理 Hugging Face 脫鏈孤兒權重區塊"
+          }
+        }
+      }
+    },
+    "清理不会卸载已安装依赖，下次安装同版本包时可重新拉取。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning does not uninstall existing dependencies; future installs can re-fetch matching packages if needed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理不会卸载已安装依赖，下次安装同版本包时可重新拉取。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理不會解除安裝既有相依項目，下次安裝同版本套件時可重新拉取。"
+          }
+        }
+      }
+    },
+    "清理换模遗留的无主 MLX KV 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean orphaned MLX KV caches left from model switches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理换模遗留的无主 MLX KV 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理換模遺留的無主 MLX KV 快取"
+          }
+        }
+      }
+    },
+    "现有 OpenCode 配置含 JSONC 注释或非标准 JSON，已拒绝自动改写。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Existing OpenCode configuration contains JSONC comments or non-standard JSON; automatic rewrite refused."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现有 OpenCode 配置含 JSONC 注释或非标准 JSON，已拒绝自动改写。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現有 OpenCode 設定含 JSONC 註解或非標準 JSON，已拒絕自動改寫。"
+          }
+        }
+      }
+    },
+    "现有 mcp 字段不是对象，拒绝修改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Existing mcp field is not a JSON object; modification refused."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现有 mcp 字段不是对象，拒绝修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現有 mcp 欄位不是物件，拒絕修改。"
+          }
+        }
+      }
+    },
+    "移除历史日志不影响软件运行与个人数据，清空废纸篓前可随时还原。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing historical logs does not affect running software or personal data, and items can be restored before emptying Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除历史日志不影响软件运行与个人数据，清空废纸篓前可随时还原。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除歷史日誌不影響軟體執行與個人資料，清空垃圾桶前可隨時還原。"
+          }
+        }
+      }
+    },
+    "超过静置阈值且当前无进程打开的历史对话记录；正在进行的活跃会话已独立锁定保护。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historical session logs past the idle threshold with no open file handles; active sessions remain independently locked and protected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超过静置阈值且当前无进程打开的历史对话记录；正在进行的活跃会话已独立锁定保护。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超過靜置門檻且目前無程序開啟的歷史對話紀錄；進行中的活躍會話已獨立鎖定保護。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

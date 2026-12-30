@@ -113,11 +113,31 @@ verify_metallib_header() {
   fi
 }
 
+verify_mcp_signing_identifier() {
+  local mcp_path="$1"
+  [[ -x "$mcp_path" ]] || {
+    print -u2 "release candidate gate: missing CleanNestMCP executable ($mcp_path)"
+    exit 1
+  }
+  codesign --verify --strict --verbose=2 "$mcp_path"
+  local sign_info
+  sign_info="$(codesign -dv "$mcp_path" 2>&1)" || {
+    print -u2 "release candidate gate: failed to inspect CleanNestMCP signature ($mcp_path)"
+    exit 1
+  }
+  if ! printf '%s\n' "$sign_info" | grep -Fxq "Identifier=com.zone.cleannest.mcp"; then
+    print -u2 "release candidate gate: CleanNestMCP signing Identifier must equal com.zone.cleannest.mcp ($mcp_path)"
+    printf '%s\n' "$sign_info" >&2
+    exit 1
+  fi
+}
+
 app_path="$project_dir/build/CleanNest.app"
 verify_metallib_header "$app_path/Contents/Resources/CNShaders.metallib"
 codesign --verify --deep --strict --verbose=2 "$app_path"
 codesign --verify --strict --verbose=2 "$app_path/Contents/Helpers/cleannest"
 codesign --verify --strict --verbose=2 "$app_path/Contents/Helpers/CleanNestThermalHelper"
+verify_mcp_signing_identifier "$app_path/Contents/MacOS/CleanNestMCP"
 helper_plist="$(otool -l "$app_path/Contents/Helpers/CleanNestThermalHelper")"
 [[ "$helper_plist" == *"__info_plist"* ]]
 [[ "$(plutil -extract CFBundleShortVersionString raw "$app_path/Contents/Info.plist")" == "$version" ]]
@@ -189,6 +209,7 @@ if [[ "$require_distribution" == "1" ]]; then
   verify_metallib_header "$expanded_app/Contents/Resources/CNShaders.metallib"
   codesign --verify --deep --strict \
     --test-requirement "=${app_test_requirement#=}" "$expanded_app"
+  verify_mcp_signing_identifier "$expanded_app/Contents/MacOS/CleanNestMCP"
   xcrun stapler validate "$pkg_source"
   pkg_notarization="stapled"
   spctl --assess --type install --verbose=2 "$pkg_source"
