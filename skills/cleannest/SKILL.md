@@ -13,12 +13,13 @@ description: >-
 
 Use CleanNest to gather structured, home-redacted macOS runtime and storage evidence before recommending any user action.
 
-## 1. Trust Boundary: Strictly Read-Only & Trash-First
+## 1. Trust Boundary: Read-Only Core & Tokenized Pro Broker
 
-- **Zero mutation in CLI or MCP**: Neither `cleannest` CLI nor `CleanNestMCP` links CleanNest's mutation module. Neither can delete files, move items to Trash, send signals/kill processes, prune containers/simulators, or change settings.
-- **GUI confirmation required for all changes**:
-  - **Storage cleanup** must be reviewed and confirmed by the user inside native **CleanNest.app**, which uses **Trash-first, recoverable** moves rather than irreversible deletion.
-  - **Orphan process reaping** must be reviewed and confirmed in **CleanNest.app**, which re-verifies live `(PID, start_time)` identity (plus UID, executable path, and `ppid == 1`) before sending graceful `SIGTERM`.
+- **Zero direct mutation in CLI or MCP**: Neither `cleannest` CLI nor `CleanNestMCP` links CleanNest's `CleanNestMutation` module. Neither can directly delete files, move items to Trash, send signals/kill processes, prune containers/simulators, or change settings.
+- **Controlled Pro collaboration via `CleanNest.app` Broker**: When CleanNest Pro is active, the 5 `cleannest.pro_*` MCP tools accept **zero raw paths, zero PIDs, and zero shell commands** — only short-lived HMAC `candidate_token` values routed over a `0600` local Unix Domain Socket (`autopilot.sock`) verified by Developer ID code signing (TN3127). Pre-authorized Tier 0 domains move files to Trash (or defer until app exit when locked); Tier 1 actions always open a native approval card showing the AI's full `rationale`, and `cleannest.pro_undo_transaction` is permanently free of license locks.
+- **GUI confirmation required for manual changes**:
+  - **Storage cleanup** uses **Trash-first, recoverable** moves rather than irreversible deletion.
+  - **Orphan process reaping** re-verifies live `(PID, start_time)` identity (plus UID, executable path, and `ppid == 1`) before sending graceful `SIGTERM`.
 - Never substitute `rm -rf`, blind `pkill -9` / `killall`, or invented mutating `cleannest` subcommands when CleanNest surfaces cleanup candidates or orphan processes.
 
 ## 2. Installation & MCP Registration
@@ -35,9 +36,10 @@ Use CleanNest to gather structured, home-redacted macOS runtime and storage evid
    ```
    **NEVER invoke `/Applications/CleanNest.app/Contents/MacOS/CleanNest`** from a shell or agent tool call — that is the GUI app binary. Passing known CLI verbs or flags (`status`, `--help`, `--version`, `--json`, etc.) fails fast before AppKit initialization with exit code `64` (`EX_USAGE`), prints an error to `stderr` pointing to `/Applications/CleanNest.app/Contents/Helpers/cleannest`, and produces empty `stdout`; invoking it without CLI arguments launches the GUI app instead of returning CLI output.
 
-### Register `CleanNestMCP` (Local stdio Only)
-- Executable path: `/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP` (newline-delimited JSON-RPC over stdio; no listening TCP/HTTP ports; 1 MiB max message size).
-- **Recommended**: Use **CleanNest.app → Settings → Advanced → Read-only MCP** for controlled setup across 7 clients (**Claude Desktop**, **Cursor**, **Windsurf**, **Claude Code**, **Codex**, **Gemini CLI**, and **Zed**). CleanNest previews a redacted structural diff (never reading sibling server credentials), writes a same-directory `0600` timestamped backup, verifies mtime/size against TOCTOU races, and **fails closed on JSONC-bearing configs** such as Zed `~/.config/zed/settings.json` so comments and trailing commas are never stripped.
+### Register `CleanNestMCP` (Local stdio Only) & `< 900B` `cleannest-autopilot` Symlink
+- Executable path: `/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP` (newline-delimited JSON-RPC over stdio; supports `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26`, and `2024-11-05` version negotiation; no listening TCP/HTTP ports; 1 MiB max message size).
+- **Recommended**: Use **CleanNest.app → Settings → Advanced → MCP Server & 10 AI Client Onboarding** for controlled setup across **10 clients** (**Claude Desktop**, **Cursor**, **Windsurf**, **Claude Code**, **Codex**, **Gemini CLI**, **Zed**, **Antigravity**, **OpenCode**, and **Orca**). CleanNest previews a redacted structural diff (never reading sibling server credentials), writes a same-directory `0600` timestamped backup, verifies mtime/size against TOCTOU races, and **fails closed on JSONC-bearing configs** such as Zed `~/.config/zed/settings.json` so comments and trailing commas are never stripped.
+- **Official `< 900B` micro-skill symlink**: In the same Settings panel, link `/Applications/CleanNest.app/Contents/Resources/AgentSkills/cleannest-autopilot` into `~/.codex/skills`, `~/.claude/skills`, `~/.agents/skills`, and `~/.gemini/antigravity/skills` so upgrades stay drift-free with zero hard copies.
 - **Minimal manual stdio JSON example** (for strict JSON `mcpServers` clients):
   ```json
   {
@@ -86,11 +88,11 @@ All 17 tools declare `readOnlyHint: true`, `destructiveHint: false`, `idempotent
 | `cleannest.latest_snapshot` | *(none — pass `{}`)* | Latest persisted CPU, memory, disk, battery, temperature, and process-count sample |
 | `cleannest.metric_history` | `range`: `"hour"\|"day"\|"week"\|"month"` (default `"day"`); `limit`: int `1..2000` (default `180`/`720`/`1200`/`1500` per range) | Bounded historical telemetry trend |
 | `cleannest.top_processes` | `limit`: int `1..20` (default `10`) | Top local processes by physical memory footprint (no CLI args or executable paths) |
-| `cleannest.disk_evidence` | `limit`: int `1..32` (default `16`) | Latest redacted metadata-only disk evidence from an explicit CleanNest disk analysis |
-| `cleannest.cleanup_preview` | `limit`: int `1..64` (default `32`) | Latest tokenized cleanup candidate preview (read-only; never mutates selection) |
+| `cleannest.disk_evidence` | `fresh`: bool (default `false`); `limit`: int `1..32` (default `16`) | Latest redacted metadata-only disk evidence with `lstat` liveness and freshness metadata (`captured_at`, `stale_seconds`, `is_stale`, `source`) |
+| `cleannest.cleanup_preview` | `fresh`: bool (default `false`); `limit`: int `1..64` (default `32`) | Latest tokenized cleanup candidate preview with `lstat` liveness & 15-min TTL fallback to bounded live scan (read-only; never mutates selection) |
 | `cleannest.activity_log` | `limit`: int `1..50` (default `20`) | Bounded local audit log with home-directory paths redacted to `~` |
-| `cleannest.local_models` | `limit`: int `1..32` (default `16`) | Deduplicated local LLM disk ledger. `source=persisted_snapshot` keeps stored sizes and sets `runtime_correlation=persisted_snapshot_live_runtime` by refreshing only running-runtime locks from a bounded live scan (display name, Ollama tag, Hugging Face repo id, and a path only when the live scan still has one). With no snapshot, both `source` and `runtime_correlation` are `live_bounded_scan`. Paths are redacted to `~` |
-| `cleannest.system_data_summary` | `limit`: int `1..40` (default `15`) | Bounded allocated sizes across curated developer caches, package stores, simulators, and model roots without TCC prompts |
+| `cleannest.local_models` | `fresh`: bool (default `false`); `limit`: int `1..32` (default `16`) | Deduplicated local LLM disk ledger with `lstat` tombstoning, 15-min TTL, and live runtime lock correlation. Paths are redacted to `~` |
+| `cleannest.system_data_summary` | `fresh`: bool (default `false`); `limit`: int `1..40` (default `15`) | Bounded allocated sizes across curated developer caches, package stores, simulators, and model roots without TCC prompts (1-hour TTL auto-refresh) |
 | `cleannest.agent_process_tree` | `limit`: int `1..100` (default `40`); `orphans_only`: bool (default `false`) | Redacted Agent/MCP/worker/headless-browser process tree and `orphaned-candidate` counts |
 | `cleannest.listening_ports` | `port`: int `1..65535`; `worktrees_only`: bool (default `false`); `lan_only`: bool (default `false`); `limit`: int `1..100` (default `50`) | Current-user listening TCP ports, LAN exposure, conflict groups, and Git repo/worktree attribution |
 | `cleannest.memory_sandbox` | *(none — pass `{}`)* | Apple Silicon 5-bucket unified memory attribution and Q4 local LLM fit headroom (`3B–120B`), plus the same read-only `power_telemetry`, `cpu_cluster_frequencies`, `thermal_throttle_attribution`, and 10-minute `thermal_series` fields as `cleannest status` |
@@ -99,6 +101,18 @@ All 17 tools declare `readOnlyHint: true`, `destructiveHint: false`, `idempotent
 | `cleannest.space_advisor_report` | `limit`: int `1..50` (default `25`) | 7-dimension plain-language space-saving report across caches, hidden space traps, containers, simulators, AI agent caches, and dormant local LLM weights (automatically correlates and excludes actively running local models) |
 | `cleannest.ade_context_tax` | `limit`: int `1..50` (default `20`) | Redacted read-only byte counts and byte-based approximate token estimates for always-loaded agent instruction files, oversized skill frontmatter (>1 KB), and hard-copy skill drift (never returns file contents) |
 | `cleannest.ci_workflow_audit` | `limit`: int `1..50` (default `20`) | Redacted read-only local GitHub Actions workflow audit in user-authorized repositories (missing path filtering or concurrency cancellation, with macOS runner cost class; never reads secrets or contacts GitHub) |
+
+### Pro Tokenized Collaboration Tools (5 total; 22 MCP tools combined)
+
+All 5 Pro tools enforce `additionalProperties: false` and accept **only issued `candidate_token` / `plan_id` / `transaction_id` identifiers** — never raw paths, PIDs, or shell commands.
+
+| MCP Tool Name | Exact Parameters | Purpose & Safety Invariant |
+| --- | --- | --- |
+| `cleannest.pro_discover_candidates` | `domains?: string[]`, `fresh?: bool`, `limit?: int 1..100` | Scans reclaimable candidates filtered by the local protection ledger and returns 15-min HMAC `candidate_token` values with `tier`, `consequence`, and `active_locks` |
+| `cleannest.pro_submit_plan` | `snapshot_id`, `goal_summary`, `actions: [{ candidate_token, execution_mode, rationale }]` | Executes explicitly pre-authorized Tier 0 actions to Trash (or defers via `defer_until_unlocked`), and opens CleanNest's native Tier 1 approval card for user-gated actions |
+| `cleannest.pro_plan_status` | `plan_id?: string`, `transaction_id?: string` | Non-blocking check of Tier 1 approval status, deferred cleanup queue state, and 3-metric APFS reconciliation receipt |
+| `cleannest.pro_undo_transaction` | `transaction_id`, `item_ids?: string[]` | Restores trashed items in place by verified `(st_dev, st_ino)` identity (**permanently exempt from license gates**) |
+| `cleannest.pro_manage_preferences` | `action: list\|add_protect_shield\|raise_retention_days`, `target_token?`, `domain?`, `days?` | Reads or monotonically tightens cross-AI local protection shields and retention floors (MCP can never remove shields) |
 
 ## 4. Mandatory Guardrails
 

@@ -1,6 +1,6 @@
-# CleanNest 只读 MCP
+# CleanNest MCP 服务（17 只读 + 5 Pro 令牌化协同）
 
-CleanNest App Bundle 内含 `Contents/MacOS/CleanNestMCP`。它让本机 AI 客户端读取 CleanNest 已生成的健康指标和脱敏证据，不提供任何写入或执行能力。
+CleanNest App Bundle 内含 `Contents/MacOS/CleanNestMCP`（零 `CleanNestMutation` 编译依赖）。默认向所有本机 AI 客户端免费开放 **17 项严格只读工具**；在启用 CleanNest Pro 时，额外提供 **5 项令牌化受控协同工具**，全部通过本地签名校验的 Unix Domain Socket 路由至 `CleanNest.app` 串行执行与原生审批，绝不接受原始文件路径、PID 或 Shell 命令参数。
 
 ## 连接方式
 
@@ -18,7 +18,7 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 }
 ```
 
-设置页（`设置 → 命令行与 MCP → 只读 MCP`）支持对本机 **Claude Desktop**、**Cursor**、**Claude Code**、**Codex**、**Windsurf**、**Gemini CLI** 与 **Zed**（`context_servers`，含 JSONC 注释文件失败关闭保护）共 **7 款客户端**执行「先预览脱敏 Diff + 同目录 `0600` 原文件时间戳备份 + TOCTOU 一致性校验」的受控一键接入/移除，也可手动复制当前 App 的实际路径和配置片段。
+设置页（`设置 → 命令行与 MCP`）支持对本机 **Claude Desktop**、**Cursor**、**Windsurf**、**Claude Code**、**Codex**、**Gemini CLI**、**Zed**（`context_servers`，含 JSONC 注释文件失败关闭保护）、**Antigravity**、**OpenCode** 与 **Orca** 共 **10 款客户端**执行「先预览脱敏 Diff + 同目录 `0600` 原文件时间戳备份 + TOCTOU 一致性校验」的受控一键接入/移除，也可一键软链 `< 900 Bytes` 官方 `cleannest-autopilot` 微技能（单一真相源，零漂移硬拷贝）或手动复制配置片段。
 
 ## 可读取工具（共 17 项）
 
@@ -58,6 +58,27 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 
 `cleannest.local_models` 同样返回 `family_key`、`shield` 和 `read_only=true`。仅实时扫描附带 `cache_review`，读取持久化快照时该字段为 `null`。原有 `orphan_blob_count` 和 `orphan_blob_bytes` 仍只统计 Ollama 数据。
 
+## Pro 令牌化协同工具（共 5 项）
+
+除上述 17 项永久免费的只读工具外，`CleanNestMCP` 还注册了 **5 项 Pro 令牌化协同工具**（总计 **22 项工具**）。`CleanNestMCP` 进程本身仍**零链接 `CleanNestMutation`**，不直接写盘或发送进程信号；所有协同调用经 `~/Library/Application Support/CleanNest/ipc/autopilot.sock`（父目录 `0700` + `O_NOFOLLOW`，socket `0600`，单帧上限 `256 KiB`）转发给常驻 `CleanNest.app` Broker。
+
+| 工具 | 注解 | 核心参数（零路径 / 零 PID） | 返回与安全不变量 |
+| --- | --- | --- | --- |
+| `cleannest.pro_discover_candidates` | `readOnlyHint=true` | `domains?: string[]`、`fresh?: boolean`、`limit?: 1…100` | 实时扫描并过滤跨 AI 保护白名单，签发 15 分钟短效 HMAC `candidate_token`（`^cand_[a-z0-9_]+_[0-9a-f]{24}$`），绑定 `(st_dev, st_ino, mtime_ns, allocated_bytes)` 或进程 5 元组，并附带 `tier`、`consequence`、`active_locks` 与语义线索 |
+| `cleannest.pro_submit_plan` | `readOnlyHint=false` | `snapshot_id`、`goal_summary`、`actions: [{ candidate_token, execution_mode: now/defer_until_unlocked, rationale }]` | `rationale` 必填 10–280 字纯文本（剥离控制字符）。已显式预授权的 Tier 0 子域直接移入废纸篓（或遇锁转入延迟清理队列）；Tier 1 项强制弹出 CleanNest 原生审批卡并返回 `pending_user_confirmation` 与 `plan_id` |
+| `cleannest.pro_plan_status` | `readOnlyHint=true` | `plan_id?: string`、`transaction_id?: string` | 非阻塞查询 Tier 1 用户审批结果、延迟清理队列等待状态、跳过/拒绝原因及 APFS 三口径对账收据（`trashed_allocated_bytes`、`immediate_apfs_free_delta_bytes`、`apfs_purgeable_and_snapshots_note`） |
+| `cleannest.pro_undo_transaction` | `readOnlyHint=false` | `transaction_id`、`item_ids?: string[]` | 按事务号执行废纸篓原位还原（校验设备号与 inode），**永久免许可证校验**，任何时候均不因许可状态锁死用户回滚权 |
+| `cleannest.pro_manage_preferences` | `readOnlyHint=false` | `action: list/add_protect_shield/raise_retention_days`、`target_token?`、`domain?`、`days?` | 读取或收紧跨 AI 共享本地保护白名单与保留天数；**单向只增不减铁律**：禁止通过 MCP 删除保护盾或降低保留期，移除保护仅可在 CleanNest GUI 内完成 |
+
+### UDS + TN3127 签名校验与分层安全门禁
+
+1. **内核签名信任边界**：`CleanNest.app` Broker 在 `accept()` 后立刻校验 `LOCAL_PEERCRED` / `LOCAL_PEERPID` / `LOCAL_PEERTOKEN`（要求同 UID 且通过 `SecCodeCheckValidity` 核验 `com.zone.cleannest.mcp` 与 Developer ID 团队签名），未签名脚本或第三方进程在首字节前即被拒绝。
+2. **Tier 0 vs Tier 1 分级门禁**：
+   - **Tier 0（静默安全域）**：涵盖可再生缓存、静置 `>= 24h` 无引用 MLX 死 KV、脱链孤儿模型分片、包管理器孤立死块（`pnpm` `st_nlink==1` / `uv` / Homebrew 已装包）、无锁 `code_sign_clone` 与 `PPID==1` 孤儿进程树；全部子域默认关闭，需用户在 GUI 显式开启预授权后才可免弹窗移入废纸篓（孤儿进程仅发送温和 `SIGTERM`）。
+   - **Tier 1（人工把关域）**：休眠大模型权重、容器虚拟盘、模拟器运行时、卸载残留数据包、已结项 Worktree、冷会话与大软件等，强制弹出原生审批卡逐项展示个人 AI 撰写的完整 `rationale`、恢复承诺分区及「保留并永久记住」按钮。
+3. **退出触发式延迟清理队列**：目标被浏览器或 IDE 占锁时，使用 `defer_until_unlocked` 自动入队（`0600` 持久化、7 天 TTL）；基于 `NSWorkspace` / `DispatchSource` 零轮询监听退出事件，等待 `1.5s` 复检 inode 与 `lsof == 0` 后再静默移入废纸篓并归入原 `transaction_id`。
+4. **永久免锁回滚**：`cleannest.pro_undo_transaction` 与 CleanNest GUI 恢复账本永久免除许可证门槛，废纸篓清空前均可按事务原位还原。
+
 ## 协议兼容
 
 服务支持 MCP `2026-07-28` 的 `server/discover` 和逐请求版本元数据，同时兼容仍采用 `initialize` 的 `2025-11-25`、`2025-06-18`、`2025-03-26` 与 `2024-11-05` 客户端，并按标准降级协商规则响应合法 `YYYY-MM-DD` 日期版本（早于 `2024-11-05` 回落至 `2024-11-05`，其余未精确命中日期回落至 `2025-11-25`）。旧版客户端在 `initialize.params` 中提供合法 `protocolVersion`、对象 `capabilities` 和含非空字符串 `name`、`version` 的 `clientInfo`，随后发送无 ID 的 `notifications/initialized`。新版客户端在每次请求的 `params._meta` 中提供 `"io.modelcontextprotocol/protocolVersion": "2026-07-28"`。无 ID 的通知不返回响应，也不调用工具。
@@ -74,4 +95,6 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 
 ## 信任边界
 
-“只读”表示 MCP 没有删除文件、移动废纸篓、结束进程、运行维护任务、启动模型、改写提示词/技能/自动化或修改设置的工具。它仍会把已保存或实时采集的本机脱敏元数据交给你配置的 MCP 客户端；例如 `cleannest.ade_context_tax` 会暴露本机安装了哪些 Agent 工具、Orca bot 名称与技能展示名（取自 frontmatter 的 `name:`，属于元数据而非文件正文）。只应在你信任的本机客户端中启用。退出 CleanNest 不会自动结束由其他客户端启动的 MCP 子进程，生命周期由客户端管理。
+- **17 项免费只读工具与 `cleannest` CLI**：严格只读，零写入、零进程终止、零设置修改。所有路径均脱敏为 `~`，`ade_context_tax` 仅返回计数与 frontmatter 元数据而非文件正文。
+- **5 项 Pro 令牌化协同工具**：`CleanNestMCP` 进程仍不链接 `CleanNestMutation`，所有变更经 `0700`/`0600` 本地 Unix Domain Socket 与 TN3127 签名校验交付 `CleanNest.app` Broker，执行前强制过 5 重 Fail-Closed 校验（许可证、HMAC 令牌防重放与 15 分钟 TTL、跨 AI 保护白名单、实时 inode/进程 5 元组防 TOCTOU、`lsof`/Git dirty 预检）。
+- 只应在你信任的本机客户端中启用。退出 CleanNest 不会自动结束由其他客户端启动的 MCP 子进程，生命周期由客户端管理。

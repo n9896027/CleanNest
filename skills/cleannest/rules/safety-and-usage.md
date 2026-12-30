@@ -26,10 +26,13 @@ cleannest containers --json
 # Then guide the user to review and confirm any cleanup or reaping in CleanNest.app
 ```
 
-## 2. Respect Strict MCP Schemas (17 Read-Only Tools, `additionalProperties: false` & Bounds)
+## 2. Respect Strict MCP Schemas (17 Read-Only + 5 Pro Tokenized Tools, `additionalProperties: false` & Bounds)
 
-Every one of the 17 `cleannest.*` read-only MCP tools rejects undeclared keys, non-integer numbers, and out-of-range `limit` or `port` values.
+Every one of the 22 `cleannest.*` MCP tools rejects undeclared keys, non-integer numbers, and out-of-range `limit` or `port` values.
 
+- **Zero raw paths or PIDs in Pro tools**: The 5 `cleannest.pro_*` tools route through `CleanNest.app`'s Developer ID-verified local Unix Domain Socket broker and accept only HMAC `candidate_token` values returned by `cleannest.pro_discover_candidates` (15-min TTL). Never pass raw filesystem paths or PIDs.
+- **Monotonic protection & license-free undo**: `cleannest.pro_manage_preferences` can only add shields or raise retention days (removal is GUI-only). `cleannest.pro_undo_transaction` is permanently exempt from license locks.
+- **Snapshot freshness**: `cleannest.disk_evidence`, `cleannest.cleanup_preview`, `cleannest.local_models`, and `cleannest.system_data_summary` accept optional `fresh: true` and always return `captured_at`, `stale_seconds`, `is_stale`, and `source`.
 - **ADE token estimates are byte-based**: `cleannest.ade_context_tax` and `cleannest ade` report approximate resident tokens derived from byte counts (`ascii_div4_plus_non_ascii_scalars`), not exact model tokenizer output, and never return file contents.
 - **Automation `--precheck` checks are CLI/App-only**: Hourly-or-faster Orca automation `--precheck` auditing is available only in **CleanNest.app** and `cleannest ade` CLI — **not in `CleanNestMCP`** (the MCP server never spawns the Orca CLI). Neither CLI nor MCP edits prompts, skills, automations, or workflow files; only read-only template suggestions may be offered for the user to review and apply manually.
 
@@ -86,7 +89,7 @@ jq '.context_servers.cleannest = {"command": {"path": "/Applications/CleanNest.a
 ```
 
 **Correct**
-- Prefer **CleanNest.app → Settings → Advanced → Read-only MCP**, which previews a redacted diff, creates a `0600` timestamped backup, checks mtime/size against TOCTOU races, and **fails closed** when a Zed config contains JSONC comments so comments are never lost.
+- Prefer **CleanNest.app → Settings → Advanced → MCP Server & 10 AI Client Onboarding** (covers Claude Desktop, Cursor, Windsurf, Claude Code, Codex, Gemini CLI, Zed, Antigravity, OpenCode, and Orca), which previews a redacted diff, creates a `0600` timestamped backup, checks mtime/size against TOCTOU races, and **fails closed** when a Zed config contains JSONC comments so comments are never lost.
 - If `~/.config/zed/settings.json` contains comments or trailing commas, instruct the user to manually add the `cleannest` block under `context_servers` with `"command": { "path": "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP", "args": [] }` while preserving all existing comments.
 
 ## 5. Never Invoke the GUI Binary (`Contents/MacOS/CleanNest`) as a CLI
