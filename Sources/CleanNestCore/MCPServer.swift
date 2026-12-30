@@ -138,6 +138,7 @@ public actor ReadOnlyMCPServer {
     private let localModelRuntimeProvider: LocalModelRuntimeProvider
     private let adeContextTaxProvider: ADEContextTaxProvider
     private let ciWorkflowAuditProvider: CIWorkflowAuditProvider
+    private let proBrokerClient: (any ProAutopilotBrokerClient)?
     private var thermalMonitor: NativeSystemMonitor?
     private var negotiatedLegacyVersion: String?
 
@@ -160,7 +161,8 @@ public actor ReadOnlyMCPServer {
         localModelRuntimeProvider: LocalModelRuntimeProvider? = nil,
         liveAdvisorHostOverrides: CleanNestCLIRunner.LiveAdvisorHostScannerOverrides = .live,
         adeContextTaxProvider: ADEContextTaxProvider? = nil,
-        ciWorkflowAuditProvider: CIWorkflowAuditProvider? = nil
+        ciWorkflowAuditProvider: CIWorkflowAuditProvider? = nil,
+        proBrokerClient: (any ProAutopilotBrokerClient)? = nil
     ) {
         let standardizedHome = homeDirectory.standardizedFileURL
         let standardizedSystemDataURL = systemDataURL.standardizedFileURL
@@ -217,6 +219,7 @@ public actor ReadOnlyMCPServer {
             // (AppStore.swift:485,563; AppStore+Cleanup.swift:451); standalone MCP passes empty roots.
             await CIWorkflowAuditor(workspaceRoots: []).audit()
         }
+        self.proBrokerClient = proBrokerClient
     }
 
     /// Handles one newline-delimited JSON-RPC message. A nil result means the
@@ -273,7 +276,11 @@ public actor ReadOnlyMCPServer {
             guard let modern = requestEra(params) else {
                 return encode(notInitialized(id: id))
             }
-            var result: [String: JSONValue] = ["tools": .array(Self.tools)]
+            var listedTools = Self.tools
+            if proBrokerClient != nil {
+                listedTools.append(contentsOf: ProAutopilotMCPToolCatalog.toolDescriptors.map(\.mcpJSON))
+            }
+            var result: [String: JSONValue] = ["tools": .array(listedTools)]
             if modern {
                 result["resultType"] = .string("complete")
                 result["ttlMs"] = .number(300_000)
@@ -285,30 +292,56 @@ public actor ReadOnlyMCPServer {
             guard let modern = requestEra(params) else {
                 return encode(notInitialized(id: id))
             }
-            guard let name = params["name"]?.stringValue,
-                  let tool = Self.toolDescriptors.first(where: { $0.name == name }) else {
+            guard let name = params["name"]?.stringValue else {
                 return encode(error(id: id, code: -32602, message: "Missing or unknown tool name"))
             }
             let arguments = params["arguments"]?.objectValue ?? [:]
-            guard MCPRequestValidation.accepts(arguments, for: tool) else {
-                let result = toolErrorResult("Invalid tool arguments", modern: modern)
-                return encode(success(id: id, result: result, modern: modern))
-            }
-            do {
-                let output = try await call(name: name, arguments: arguments)
-                return encode(success(id: id, result: toolResult(output, modern: modern), modern: modern))
-            } catch {
-                // Only messages defined here are safe to expose. Foundation errors
-                // may include local paths, database details or decoder context.
-                let safeMessage = (error as? MCPDataError)?.errorDescription ?? "Local data unavailable"
-                return encode(
-                    success(
-                        id: id,
-                        result: toolErrorResult(safeMessage, modern: modern),
-                        modern: modern
+            if let tool = Self.toolDescriptors.first(where: { $0.name == name }) {
+                guard MCPRequestValidation.accepts(arguments, for: tool) else {
+                    let result = toolErrorResult("Invalid tool arguments", modern: modern)
+                    return encode(success(id: id, result: result, modern: modern))
+                }
+                do {
+                    let output = try await call(name: name, arguments: arguments)
+                    return encode(success(id: id, result: toolResult(output, modern: modern), modern: modern))
+                } catch {
+                    // Only messages defined here are safe to expose. Foundation errors
+                    // may include local paths, database details or decoder context.
+                    let safeMessage = (error as? MCPDataError)?.errorDescription ?? "Local data unavailable"
+                    return encode(
+                        success(
+                            id: id,
+                            result: toolErrorResult(safeMessage, modern: modern),
+                            modern: modern
+                        )
                     )
-                )
+                }
             }
+            if let broker = proBrokerClient,
+               let proTool = ProAutopilotMCPToolCatalog.descriptor(named: name) {
+                guard ProAutopilotMCPToolCatalog.accepts(arguments, for: proTool) else {
+                    let result = toolErrorResult("Invalid tool arguments", modern: modern)
+                    return encode(success(id: id, result: result, modern: modern))
+                }
+                do {
+                    let ipcResponse = try await broker.send(
+                        ProAutopilotIPCRequest(method: name, arguments: arguments)
+                    )
+                    if ipcResponse.ok, let payload = ipcResponse.payload {
+                        return encode(success(id: id, result: toolResult(payload, modern: modern), modern: modern))
+                    }
+                    let message = Self.sanitize(
+                        ipcResponse.errorMessage ?? "CleanNest Pro broker rejected request",
+                        maximumLength: 320
+                    )
+                    return encode(success(id: id, result: toolErrorResult(message, modern: modern), modern: modern))
+                } catch {
+                    let safeMessage = (error as? ProAutopilotIPCError)?.errorDescription
+                        ?? "CleanNest Pro broker unavailable"
+                    return encode(success(id: id, result: toolErrorResult(safeMessage, modern: modern), modern: modern))
+                }
+            }
+            return encode(error(id: id, code: -32602, message: "Missing or unknown tool name"))
 
         default:
             return encode(error(id: id, code: -32601, message: "Method not found"))

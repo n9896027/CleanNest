@@ -293,6 +293,11 @@ if (( COSMIC_PLATE_BYTES > 36700160 )); then
 fi
 mkdir -p "$STAGING_PATH/Contents/Resources/CosmicPlates"
 install -m 644 "$COSMIC_PLATE_SRC" "$STAGING_PATH/Contents/Resources/CosmicPlates/cosmic_gargantua_1600p.mp4"
+if [[ -f "$PROJECT_DIR/Resources/AgentSkills/cleannest-autopilot/SKILL.md" ]]; then
+    mkdir -p "$STAGING_PATH/Contents/Resources/AgentSkills/cleannest-autopilot"
+    install -m 644 "$PROJECT_DIR/Resources/AgentSkills/cleannest-autopilot/SKILL.md" \
+        "$STAGING_PATH/Contents/Resources/AgentSkills/cleannest-autopilot/SKILL.md"
+fi
 echo "    已打包宇宙黑洞 1600p 10-bit HEVC 母片 (${COSMIC_PLATE_BYTES} 字节)"
 
 STAGING_APP_ENTITLEMENTS="$ENTITLEMENTS_PATH"

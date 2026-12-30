@@ -20,6 +20,9 @@ public enum ManagedMCPClientKind: String, CaseIterable, Identifiable, Codable, S
     case codex
     case geminiCLI
     case zed
+    case antigravity
+    case openCode
+    case orca
 
     public var id: String { rawValue }
 
@@ -32,6 +35,9 @@ public enum ManagedMCPClientKind: String, CaseIterable, Identifiable, Codable, S
         case .codex: return "Codex"
         case .geminiCLI: return "Gemini CLI"
         case .zed: return "Zed"
+        case .antigravity: return "Antigravity"
+        case .openCode: return "OpenCode"
+        case .orca: return "Orca"
         }
     }
 
@@ -51,6 +57,12 @@ public enum ManagedMCPClientKind: String, CaseIterable, Identifiable, Codable, S
             return "~/.gemini/settings.json"
         case .zed:
             return "~/.config/zed/settings.json"
+        case .antigravity:
+            return "~/.gemini/antigravity/mcp_config.json"
+        case .openCode:
+            return "~/.config/opencode/opencode.json"
+        case .orca:
+            return "~/.orca/mcp.json"
         }
     }
 
@@ -77,6 +89,15 @@ public enum ManagedMCPClientKind: String, CaseIterable, Identifiable, Codable, S
         case .zed:
             return homeDirectory
                 .appendingPathComponent(".config/zed/settings.json", isDirectory: false)
+        case .antigravity:
+            return homeDirectory
+                .appendingPathComponent(".gemini/antigravity/mcp_config.json", isDirectory: false)
+        case .openCode:
+            return homeDirectory
+                .appendingPathComponent(".config/opencode/opencode.json", isDirectory: false)
+        case .orca:
+            return homeDirectory
+                .appendingPathComponent(".orca/mcp.json", isDirectory: false)
         }
     }
 }
@@ -299,7 +320,7 @@ public struct CLIMCPIntegrationInspector: Sendable {
         }
 
         switch client {
-        case .claudeDesktop, .cursor, .windsurf, .claudeCode, .geminiCLI:
+        case .claudeDesktop, .cursor, .windsurf, .claudeCode, .geminiCLI, .antigravity, .orca:
             guard let data = try? Data(contentsOf: configURL) else {
                 return MCPClientStatusSummary(
                     client: client,
@@ -407,6 +428,60 @@ public struct CLIMCPIntegrationInspector: Sendable {
                 state: .registeredDifferentPath(commandPath: cmd, siblingServerCount: siblingCount)
             )
 
+        case .openCode:
+            guard let data = try? Data(contentsOf: configURL) else {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .malformedConfig(reason: "无法读取 OpenCode 配置文件字节。")
+                )
+            }
+            if data.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .notRegistered(configExists: true, clientDetected: true, siblingServerCount: 0)
+                )
+            }
+            guard let rootObj = try? JSONSerialization.jsonObject(with: data, options: []),
+                  let rootDict = rootObj as? [String: Any] else {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .malformedConfig(reason: "现有 OpenCode 配置含 JSONC 注释或非标准 JSON，已拒绝自动改写。")
+                )
+            }
+            if let rawServers = rootDict["mcp"], !(rawServers is [String: Any]) {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .malformedConfig(reason: "现有 mcp 字段不是对象，拒绝修改。")
+                )
+            }
+            let servers = (rootDict["mcp"] as? [String: Any]) ?? [:]
+            let siblingCount = servers.keys.filter { $0 != "cleannest" }.count
+            guard let entry = servers["cleannest"] as? [String: Any],
+                  let cmd = Self.extractOpenCodeCommandPath(from: entry) else {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .notRegistered(configExists: true, clientDetected: true, siblingServerCount: siblingCount)
+                )
+            }
+            let normalizedCmd = URL(fileURLWithPath: cmd).standardizedFileURL.path
+            if normalizedCmd == normalizedBundled {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .registeredCurrent(commandPath: cmd, siblingServerCount: siblingCount)
+                )
+            }
+            return MCPClientStatusSummary(
+                client: client,
+                configPath: client.relativeConfigDisplayPath,
+                state: .registeredDifferentPath(commandPath: cmd, siblingServerCount: siblingCount)
+            )
+
         case .codex:
             guard let rawText = try? String(contentsOf: configURL, encoding: .utf8) else {
                 return MCPClientStatusSummary(
@@ -472,7 +547,7 @@ public struct CLIMCPIntegrationInspector: Sendable {
         var siblingNames: [String] = []
         if exists {
             switch client {
-            case .claudeDesktop, .cursor, .windsurf, .claudeCode, .geminiCLI:
+            case .claudeDesktop, .cursor, .windsurf, .claudeCode, .geminiCLI, .antigravity, .orca:
                 let data = try Data(contentsOf: configURL)
                 if !data.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) {
                     guard let obj = try? JSONSerialization.jsonObject(with: data, options: []),
@@ -504,6 +579,23 @@ public struct CLIMCPIntegrationInspector: Sendable {
                         )
                     }
                     let servers = (dict["context_servers"] as? [String: Any]) ?? [:]
+                    siblingNames = servers.keys.filter { $0 != "cleannest" }.sorted()
+                }
+            case .openCode:
+                let data = try Data(contentsOf: configURL)
+                if !data.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) {
+                    guard let obj = try? JSONSerialization.jsonObject(with: data, options: []),
+                          let dict = obj as? [String: Any] else {
+                        throw CLIMCPIntegrationError.malformedExistingConfiguration(
+                            CoreText.format("%@ 含 JSONC 注释或非标准 JSON，为保护你的原配置已中止自动改写。", "\(client.relativeConfigDisplayPath)")
+                        )
+                    }
+                    if let rawServers = dict["mcp"], !(rawServers is [String: Any]) {
+                        throw CLIMCPIntegrationError.malformedExistingConfiguration(
+                            CoreText.format("%@ 中的 mcp 不是对象，已中止预览。", "\(client.relativeConfigDisplayPath)")
+                        )
+                    }
+                    let servers = (dict["mcp"] as? [String: Any]) ?? [:]
                     siblingNames = servers.keys.filter { $0 != "cleannest" }.sorted()
                 }
             case .codex:
@@ -606,6 +698,17 @@ public struct CLIMCPIntegrationInspector: Sendable {
         ))
     }
 
+    public static func extractOpenCodeCommandPath(from entry: [String: Any]) -> String? {
+        if let direct = entry["command"] as? String {
+            return direct
+        }
+        if let cmdArray = entry["command"] as? [String],
+           let first = cmdArray.first, !first.isEmpty {
+            return first
+        }
+        return nil
+    }
+
     public static func extractZedCommandPath(from entry: [String: Any]) -> String? {
         if let direct = entry["command"] as? String {
             return direct
@@ -660,6 +763,30 @@ public struct CLIMCPIntegrationInspector: Sendable {
             // 既有服务：\(siblingSummary)
             {
               "context_servers": {
+            -   "cleannest": { ... }
+              }
+            }
+            """
+        case (.openCode, .installOrUpdate):
+            return """
+            // 目标文件：\(client.relativeConfigDisplayPath)（\(existingFilePresent ? "备份原文件后无损合并" : "新建 0600 权限文件")）
+            // 既有服务：\(siblingSummary)
+            {
+              "mcp": {
+            +   "cleannest": {
+            +     "type": "local",
+            +     "command": ["\(executablePath)"],
+            +     "enabled": true
+            +   }
+              }
+            }
+            """
+        case (.openCode, .remove):
+            return """
+            // 目标文件：\(client.relativeConfigDisplayPath)（备份原文件后仅移除 mcp.cleannest）
+            // 既有服务：\(siblingSummary)
+            {
+              "mcp": {
             -   "cleannest": { ... }
               }
             }

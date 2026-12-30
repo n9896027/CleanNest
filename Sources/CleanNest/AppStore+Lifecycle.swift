@@ -642,6 +642,7 @@ extension AppStore {
     func shutdownForTermination() {
         guard !hasShutdownForTermination else { return }
         hasShutdownForTermination = true
+        stopAgentAutopilotServices()
         activeWriteLockObserver?.cancel()
         activeWriteLockObserver = nil
         clearActiveWriteOperationLock()
