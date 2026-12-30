@@ -4,6 +4,37 @@
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-31
+
+### Added
+
+- **Agent-Native control plane for personal AI collaboration (`22` MCP tools: `17` free read-only + `5` Pro tokenized control tools)**:
+  - Preserved all **17** permanently free read-only MCP tools and added **5** Pro tokenized tools (`cleannest.pro_discover_candidates`, `cleannest.pro_submit_plan`, `cleannest.pro_plan_status`, `cleannest.pro_undo_transaction`, `cleannest.pro_manage_preferences`) while keeping `CleanNestMCP` and `CleanNestCLI` strictly free of `CleanNestMutation` linkage.
+  - Enforced a zero-path / zero-PID tool schema with regex-validated short-lived HMAC tokens (`^cand_[a-z0-9_]+_[0-9a-f]{24}$`, 15-minute TTL) bound to live `(st_dev, st_ino, mtime_ns, allocated_bytes)` or 5-tuple process identities, transported over a `0700`/`0600` local Unix Domain Socket (`autopilot.sock`) authenticated before the first byte via `LOCAL_PEERCRED` / `LOCAL_PEERPID` / `LOCAL_PEERTOKEN` and kernel `SecCodeCheckValidity` (`Identifier=com.zone.cleannest.mcp`).
+  - Added tiered execution gates: opt-in Tier 0 safe domains move directly to the macOS Trash (or defer when locked) and Tier 1 high-impact domains require explicit approval in a native desktop confirmation card displaying each action's AI rationale (`10–280` chars), recovery guarantees, and one-click persistent keep/shield controls; every execution returns three-metric APFS reconciliation receipts (`trashed_allocated_bytes`, `immediate_apfs_free_delta_bytes`, `apfs_purgeable_and_snapshots_note`).
+  - Added an exit-triggered deferred cleanup queue (`0600` persistence, 7-day TTL, exclusive claim across concurrent passes, zero polling via `NSWorkspace` / `DispatchSource` process-exit monitoring, re-checking inode and `lsof == 0` after settle delay), a monotonic cross-AI protection shield ledger (MCP can only add shields or raise retention days; weakening requires the CleanNest GUI), and permanently license-exempt transactional in-place Trash undo (`cleannest.pro_undo_transaction`).
+  - Expanded guided MCP client onboarding to **10 clients** (Claude Desktop, Cursor, Windsurf, Claude Code, Codex, Gemini CLI, Zed, Antigravity, OpenCode, Orca) with redacted diff previews, `0600` timestamped backups, and TOCTOU verification, alongside **4 skill directory** symlink installers shipping the bundled **`781`-byte** `cleannest-autopilot` `SKILL.md` (`172`-byte frontmatter).
+- **Free core perception & MCP protocol calibration**:
+  - Upgraded MCP protocol negotiation to support `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26`, and `2024-11-05` with deterministic `YYYY-MM-DD` date fallback, and added `fresh: boolean` plus automatic `lstat` liveness and TTL freshness validation across snapshot-backed read-only tools (`disk_evidence`, `cleanup_preview`, `local_models`, `system_data_summary`).
+  - Added live/dead storage awareness for **7** high-impact AI developer directories (Orca sessions, Codex sessions, retired MLX KV caches, `uv`, `pnpm` store hard-link split, Homebrew installed-formula downloads, and Hugging Face Hub orphaned/stale-revision blobs).
+  - Hardened `code_sign_clone` scanning with `lsof` active-lock splitting (fail-closed when open-file inspection fails), propagated orphan classification downward across orphan process trees from orphaned parents/hosts, and aligned `toolchains` protection rules consistently across scanner and advisor modules.
+
+### Changed
+
+- **Unified release version & symmetric signing verification**:
+  - Bumped all five distribution manifests (`Resources/Info.plist`, `Resources/CleanNestLoginItem-Info.plist`, `Resources/CleanNestScanner-Info.plist`, `Resources/CleanNestWidgets-Info.plist`, `Resources/CleanNestThermalHelper-Info.plist`) and `CleanNestVersion` (`Sources/CleanNestCore/Formatting.swift`) to **`0.23.0` (Build `89`)**.
+  - Pinned `CleanNestMCP` code-signing identifier to `com.zone.cleannest.mcp` in `build.sh` and added symmetric `CleanNestMCP` `codesign` + `Identifier=com.zone.cleannest.mcp` verification across both assembled `.app` bundles and expanded `.pkg` payloads in `scripts/verify-release-candidate.sh` (covered by `Tests/ReleaseFixtures/offline.py`).
+  - Refactored deferred-queue cancel-before-execute race coverage in `AgentNativeProSecurityAndExecutionTests` from fixed sleep windows to deterministic `CheckedContinuation` synchronization barriers.
+
+### Retained
+
+- **Protected updater & installer surface unchanged (`0 diff`)**:
+  - Preserved `Sources/CleanNest/AppUpdate*.swift`, `Sources/CleanNest/UpdateCheckView.swift`, `scripts/build-installer.sh`, and `scripts/installer/` byte-identical to `v0.22.0`.
+
+### Verification
+
+- Local Build 89 verification executed **1,217 XCTest tests** (`0` failures, `2` conditionally skipped) with **0 newly added `defaults domains`**, including `10/10` consecutive green runs of `AgentNativeProSecurityAndExecutionTests` (`25` tests/run); `swift build` and `-warn-long-expression-type-checking=50` passed with `0` warnings / `0` errors; `CleanNestSelfTest` passed; `python3 Tests/ReleaseFixtures/offline.py` passed (`gates`, `livecheck`, `archive`, `mirror`, `codesign_requirement`, `metallib` + `.app`/`.pkg` `CleanNestMCP` identifier guards); dual-path strict trilingual localization audits (`Sources/CleanNest` 113 files and `Sources/CleanNestCore` 125 files) reported **7,336 catalog entries per language** (`source_static_missing=0`, `source_dynamic_requires_review=0`, `en` CJK leaks `0`); static accessibility audit reported **0 findings** across 94 files; `Tools/check-ui.py --strict` passed **216 renders / 1,852 key frames** (`168` title contrast checks, min `16.21`, `24` Cosmic renders with `0.0000%` cool-cyan share, `0` HSV-positive renders, `0` render errors, `0` text risks, `0` static findings); and local Release Build 89 verified `CleanNestMCP` `Identifier=com.zone.cleannest.mcp`, bundled `SKILL.md` (`781` bytes, `172`-byte frontmatter), `cleannest version --json` (`0.23.0` / `89`), and `CNShaders.metallib` (`100,946` bytes, `PlatformMajor: 14, PlatformMinor: 0`). See `docs/VERIFICATION-0.23.0.md`.
+
 ## [0.22.0] - 2026-12-27
 
 ### Added

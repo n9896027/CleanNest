@@ -15,11 +15,11 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[公式サイト cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.22.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.22.0) · [更新履歴](CHANGELOG.md) · [0.22.0 検証記録](docs/VERIFICATION-0.22.0.md) · [セキュリティ](SECURITY.md)
+[公式サイト cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.23.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.23.0) · [更新履歴](CHANGELOG.md) · [0.23.0 検証記録](docs/VERIFICATION-0.23.0.md) · [セキュリティ](SECURITY.md)
 
 </div>
 
-**Claude Code / Codex / Cursor** を長時間使ったあと、ウィンドウを閉じても孤児化した MCP プロセスが裏でメモリを消費し続けます。待受ポートがどの **Git Worktree** に紐づいているか分からず、**Apple Silicon** の統合メモリに開発ツールと並行してどの規模のローカル LLM が収まるかも判断しにくい状況です。CleanNest はこれらの実行状態とディスク消費を 1 つの証拠チェーンにまとめます。**先に根拠を確認し、ファイル整理は既定で macOS のゴミ箱へ移動するためいつでも復元できます。** AI や CLI が削除を実行することはありません。
+**Claude Code / Codex / Cursor** を長時間使ったあと、ウィンドウを閉じても孤児化した MCP プロセスが裏でメモリを消費し続けます。待受ポートがどの **Git Worktree** に紐づいているか分からず、**Apple Silicon** の統合メモリに開発ツールと並行してどの規模のローカル LLM が収まるかも判断しにくい状況です。CleanNest はこれらの実行状態とディスク消費を 1 つの証拠チェーンにまとめます。**先に根拠を確認し、ファイル整理は既定で macOS のゴミ箱へ移動するためいつでも復元できます。** 17 種の無料読み取り専用 MCP ツールと 9 コマンド CLI に書き込み権限はなく、Pro のトークン化協調ツールもカーネル署名検証付き UDS・ネイティブ承認カード・ライセンス不要の原状復元で厳格に制御されます。
 
 ### クイックインストール
 
@@ -27,27 +27,27 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 公証インストーラ**：[GitHub Releases (`v0.22.0`)](https://github.com/n9896027/CleanNest/releases) または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si`）から Universal 2 公証済み `CleanNest-0.22.0-88.pkg` を直接入手できます。Xcode やターミナルは不要です。
-- **17 ツール読み取り専用 `CleanNestMCP` 内蔵**：9 コマンドの読み取り専用 `cleannest` CLI と 17 ツールの読み取り専用 stdio MCP サーバーを同梱し、AI エージェントが削除・終了権限なしでディスク使用量、孤児 MCP プロセス、ポートと Git Worktree の対応、統合メモリ余裕、ADE コンテキスト税やローカル CI 無駄を監査できます。
+- **Apple 公証インストーラ**：[GitHub Releases (`v0.23.0`)](https://github.com/n9896027/CleanNest/releases) または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si`）から Universal 2 公証済み `CleanNest-0.23.0-89.pkg` を直接入手できます。Xcode やターミナルは不要です。
+- **22 ツール `CleanNestMCP` 内蔵（17 読み取り専用 + 5 Pro トークン化協調）**：9 コマンドの読み取り専用 `cleannest` CLI と 22 ツールの stdio MCP サーバー（`CleanNestMutation` 非依存）を同梱。17 種の無料読み取り専用ツールに加え、5 種の Pro トークン化協調ツールがローカル UDS（`SecCodeCheckValidity` 署名検証）・パス／PID 禁止・ネイティブ承認カード・ゴミ箱優先＆永久ライセンス不要の原状復元に対応し、10 クライアント／4 スキルディレクトリ導入ガイドを備えます。
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/cosmic-whale-overview.png" alt="CleanNest v0.22.0 Cosmic Sovereign 概要：1600p 10-bit HEVC ゼロコピー背景プレートとウォームオブシディアン操作パネル">
+      <img src="docs/images/readme/cosmic-whale-overview.png" alt="CleanNest Cosmic Sovereign 概要：1600p 10-bit HEVC ゼロコピー背景プレートとウォームオブシディアン操作パネル">
       <p align="center"><sub><strong>Cosmic Sovereign（Pro フラッグシップ）</strong> · <code>2560×1600 30fps 10-bit HEVC</code> ゼロコピー直解プレート（<code>33.6 MB</code> 内蔵）＋ ウォームオブシディアン・ガラス UI</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/settings-three-skins.png" alt="CleanNest v0.22.0 設定画面の 3 段階スキン切替と 33.6 MB 1600p 内蔵プレート状態">
+      <img src="docs/images/readme/settings-three-skins.png" alt="CleanNest 設定画面の 3 段階スキン切替と 33.6 MB 1600p 内蔵プレート状態">
       <p align="center"><sub><strong>3 段階スキン切替とオフライン素材状態</strong> · 無料の既定 <code>Aurora</code> ＆ ゼロ Metal <code>Classic</code>、Pro 専用 <code>Cosmic Sovereign</code>（4K 拡張枠は予約済み）</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/cosmic-menubar-popovers.png" alt="CleanNest v0.22.0 デュアルメニューバーポップオーバー">
+      <img src="docs/images/readme/cosmic-menubar-popovers.png" alt="CleanNest デュアルメニューバーポップオーバー">
       <p align="center"><sub><strong>デュアル・メニューバーポップオーバー</strong> · ローカルモデル監視構造と 6 指標リアルタイム計測</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cosmic-floating-capsule.png" alt="CleanNest v0.22.0 フローティング計測カプセルとデスクトップ 3 カード">
+      <img src="docs/images/readme/cosmic-floating-capsule.png" alt="CleanNest フローティング計測カプセルとデスクトップ 3 カード">
       <p align="center"><sub><strong>フローティング計測カプセル＆デスクトップ 3 カード</strong> · ライト外観設定時でも高コントラスト深黒（<code>16.22:1–18.71:1</code>）を自動維持</sub></p>
     </td>
   </tr>
@@ -55,13 +55,13 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>合成デモデータ（<code>CLEANNEST_DEMO=1</code>） · 実際のローカル macOS UI · 個人ファイルや実プロセス情報は含みません</sub></p>
 
-## v0.22.0（Build 88）の主な更新
+## v0.23.0（Build 89）の主な更新
 
-**v0.22.0（Build 88）** では **3 段階スキン体系**へ進化しました。旧 `0.21.0` の Pro スキン **`Aurora`（曜黒 `#06070B`／暖白磁 `#F8F6F1` 光学ガラス）を無料既定へ開放**し、ゼロ Metal **`Classic`**（フラット高コントラスト・`0.00 FPS`）と自由に切替可能にしています。オフライン Ed25519 `CN1` Pro ライセンス（`$19` Founding Pro / `$79` Team Pack・買い切り・クラウドアカウント不要）は、熱制御／カスタムファン曲線に加えて第 3 のフラッグシップスキン **`Cosmic Sovereign`** を解放し、未認証ユーザーもメモリ内限定で無料試着できます（`UserDefaults` 書き込みゼロ、`v0.19.1` インストーラ保護は `0 diff`）。ローカルで **1,178 件の自動テスト**（失敗 0・条件付きスキップ 2・新規 `defaults domains` 0、`CosmicAerialPlateTests` `24/24`、`HoverParallaxRemovalTests` `4/4`）、`CleanNestSelfTest`、3 言語 **7,137 キー**の厳格ソース監査（欠落 0・要確認 0・英語 CJK 混入 0）、静的アクセシビリティ監査（0 件）、`Tools/check-ui.py --strict`（216 レンダリング／1,854 キーフレーム／最小コントラスト 16.21／エラー 0）に合格しています（詳細は [CHANGELOG.md](CHANGELOG.md) および [0.22.0 検証記録](docs/VERIFICATION-0.22.0.md)）：
+**v0.23.0（Build 89）** では個人 AI 向けの **Agent-Native 制御プレーン**を導入し、あわせて**無料コアの認識精度と MCP プロトコル基盤**を刷新しました。`CleanNestMCP` は計 **22 ツール**（17 種の永久無料読み取り専用ツール＋ 5 種の Pro 2 段階トークン化協調ツール）となりつつ、`CleanNestMCP` / `CleanNestCLI` とも `CleanNestMutation` 非依存を厳守しています（インストーラ／アップデータ保護ロジックは `0 diff`）。ローカルで **1,217 件の自動テスト**（失敗 0・条件付きスキップ 2・新規 `defaults domains` 0、`AgentNativeProSecurityAndExecutionTests` 10/10 連続合格）、`CleanNestSelfTest`、`Tests/ReleaseFixtures/offline.py`、3 言語 **7,336 キー**の二重パス厳格ソース監査（欠落 0・要確認 0・英語 CJK 混入 0）、静的アクセシビリティ監査（94 ファイル 0 件）、`Tools/check-ui.py --strict`（216 レンダリング／1,852 キーフレーム／最小コントラスト 16.21／エラー 0）に合格しています（詳細は [CHANGELOG.md](CHANGELOG.md) および [0.23.0 検証記録](docs/VERIFICATION-0.23.0.md)）：
 
-- **`Cosmic Sovereign` ゼロコピー 1600p 10-bit HEVC エンジン**：`AVAssetReader + VTDecompressionSession + CVMetalTextureCache` で内蔵 **`33.6 MB`**（`32.05 MiB` / `33,610,957 bytes`）の B フレームなしシームレスループ母片をハードウェア直解；背景移行時は `LiveSurfaceGate` で即座に `0.00 FPS` 凍結＋デコーダ解放；オフライン 4K 枠は予約済み表示（通信ゼロ）。
-- **揺れゼロの堅牢ホバー＆事象の地平面マスク**：背景視差シフト、ドック磁石揺れ、カード追従ネオン掃光を全スキンで撤廃し、`.cosmic` のインタラクティブ星塵へ `umbraMask` を適用。
-- **60 秒 4 モード独立実測（Build 88 + `33.6 MB` 母片）**：`Classic` 概要アイドル **0.041% CPU・36.00 MiB・`0.00 FPS`・ゼロ Metal**、`Cosmic Sovereign` 活態 **3.209% CPU・30.35 FPS・226.81 MiB**、退背景 2 秒後凍結 **0.036% CPU・`0.00 FPS`・64.33 MiB・デコーダ `0`**、試着終了後 `Classic` 復帰 **0.044% CPU・`0.00 FPS`・38.89 MiB・デコーダ `0`**。
+- **Agent-Native トークン化制御プレーン（22 ツール）**：パス／PID 引数ゼロ＆正規表現 HMAC 短命トークン、`0700`/`0600` ローカル UDS＋カーネル `SecCodeCheckValidity`（`Identifier=com.zone.cleannest.mcp`）認証、APFS 3 指標レシート、ゴミ箱優先＆**永久ライセンス不要の原状復元**、終了トリガー遅延クリーンアップキュー、単調増加クロス AI 保護台帳、Tier 1 ネイティブ承認カード、**10 クライアント／4 スキルディレクトリ**導入ガイド（`781` バイト軽量 `SKILL.md` 同梱）を実装。
+- **無料コア認識＆MCP 互換性強化**：`2024-11-05` を含む複数バージョンの MCP 日付フォールバックネゴシエーション、スナップショット `fresh` 引数と自動 `lstat`/TTL 鮮度検証、7 種の AI 開発者ディレクトリ（Orca／Codex セッション、MLX KV、uv、pnpm ハードリンク分離、Homebrew ダウンロード、Hugging Face Hub 孤立／旧リビジョン blob）の生／死分離、`code_sign_clone` の `lsof` ロック二分、孤児プロセスツリー伝播、および `toolchains` 保護統一を実装。
+- **対称署名検証の補完**：`build.sh` と `scripts/verify-release-candidate.sh` が `.app` と展開 `.pkg` の両方で `CleanNestMCP` の `Identifier=com.zone.cleannest.mcp` と macOS 14.0+ `CNShaders.metallib` を対称検証します。
 
 ## 6 つのコア機能
 
@@ -98,8 +98,8 @@ brew install --cask n9896027/tap/cleannest
     </td>
     <td width="50%">
       <img src="docs/images/readme/containers-simulators.png" alt="コンテナ仮想ディスクと Xcode シミュレータ管理">
-      <br><strong>6. コンテナ＆シミュレータ · 9 コマンド CLI · 17 ツール MCP 3.0</strong><br>
-      <sub>Docker / OrbStack 仮想ディスク実ブロック照合とゴミ箱優先シミュレータ整理。9 コマンド読み取り専用 <code>cleannest</code> CLI と 17 ツール <code>CleanNestMCP</code> を内蔵。</sub>
+      <br><strong>6. コンテナ＆シミュレータ · 9 コマンド CLI · 22 ツール MCP</strong><br>
+      <sub>Docker / OrbStack 仮想ディスク実ブロック照合とゴミ箱優先シミュレータ整理。9 コマンド読み取り専用 <code>cleannest</code> CLI と 22 ツール <code>CleanNestMCP</code>（17 読み取り専用＋5 Pro トークン化、10 クライアント／4 スキルディレクトリ対応）を内蔵。</sub>
     </td>
   </tr>
 </table>
@@ -110,7 +110,7 @@ brew install --cask n9896027/tap/cleannest
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` エッジミラー）や [最新の公式 Release](https://github.com/n9896027/CleanNest/releases/latest) から **`CleanNest-0.22.0-88.pkg`**（または `CleanNest-0.22.0-88.zip`）をダウンロードします。
+1. または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` エッジミラー）や [最新の公式 Release](https://github.com/n9896027/CleanNest/releases/latest) から **`CleanNest-0.23.0-89.pkg`**（または `CleanNest-0.23.0-89.zip`）をダウンロードします。
 2. `SHA256SUMS` でチェックサムを確認し、macOS インストーラで `/Applications/CleanNest.app` へインストールします。
 3. 通常の利用やアップデート確認は macOS 標準の `pkgutil` / `spctl` のみを使用し、**Xcode・Command Line Tools・Homebrew は不要**です（対応 OS：macOS 14 Sonoma 以降、Universal 2）。
 
@@ -118,4 +118,4 @@ brew install --cask n9896027/tap/cleannest
 
 クラウドテレメトリやアカウント登録は一切ありません。`/System`、`/Library`、ホーム直下、`/Volumes`、シンボリックリンクは整理対象外であり、`rm -rf` は使用しません。任意のローカル AI 連携は `http://127.0.0.1:<port>/v1` のみを受け付け、削除やプロセス終了の権限を持ちません（詳細は [SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)）。
 
-アプリ内 UI は English・簡体字中国語・繁体字中国語の 3 言語 String Catalog（7,137 キー）を提供しています。この日本語 README はプロジェクト範囲を正確に案内するものであり、日本語 UI の完全翻訳を意味しません。また、ローカル単体テスト（1,178 件、失敗 0・条件付きスキップ 2・新規 `defaults domains` 0、`CosmicAerialPlateTests` 24/24、`HoverParallaxRemovalTests` 4/4）、`CleanNestSelfTest`、ローカルビルド、厳格 UI 検証（216 レンダリング／1,854 キーフレーム）および静的チェックは、全ボタンの手動 GUI 状態マトリクス検証、実機キーボード／VoiceOver 操作確認、実機特権ヘルパーの SMC 書き込み、48 時間連続常駐テスト、物理 Intel 実機、バッテリー／ファン非搭載 Mac、macOS 14 クリーン環境での初回導入検証の代替にはなりません。Build 88（内蔵 `33.6 MB` 母片）60 秒 4 モード独立実測は `Classic` 概要アイドル 0.041% CPU／36.00 MiB／`0.00 FPS`／ゼロ Metal、`Cosmic Sovereign` 活態 3.209% CPU／30.35 FPS／226.81 MiB、2 秒猶予後凍結 0.036% CPU／`0.00 FPS`／64.33 MiB／デコーダ `0`、試着終了復帰 0.044% CPU／`0.00 FPS`／38.89 MiB を達成しました（詳細は [0.22.0 検証記録](docs/VERIFICATION-0.22.0.md)）。本リポジトリのソースコードは [GPL-3.0 License](LICENSE)（コントリビューター規約は [CLA.md](CLA.md)）で公開されており、任意のオフライン `CN1` 商用ライセンス（`$19` Founding Pro / `$79` Team Pack・ローカル Ed25519 検証・通信なし）とのデュアルライセンス方式を採用しています。
+アプリ内 UI は English・簡体字中国語・繁体字中国語の 3 言語 String Catalog（7,336 キー、二重パス厳格ソース監査欠落 0）を提供しています。この日本語 README はプロジェクト範囲を正確に案内するものであり、日本語 UI の完全翻訳を意味しません。また、ローカル単体テスト（1,217 件、失敗 0・条件付きスキップ 2・新規 `defaults domains` 0、`AgentNativeProSecurityAndExecutionTests` 10/10 連続合格）、`CleanNestSelfTest`、`Tests/ReleaseFixtures/offline.py`、ローカルビルド、厳格 UI 検証（216 レンダリング／1,852 キーフレーム）および静的チェック（94 ファイル 0 件）は、全ボタンの手動 GUI 状態マトリクス検証、実機キーボード／VoiceOver 操作確認、公証済み Developer ID 環境でのサードパーティクライアント UDS 連携、実機特権ヘルパーの SMC 書き込み、48 時間連続常駐テスト、物理 Intel 実機、バッテリー／ファン非搭載 Mac、macOS 14 クリーン環境での初回導入検証の代替にはなりません（詳細は [0.23.0 検証記録](docs/VERIFICATION-0.23.0.md)）。本リポジトリのソースコードは [GPL-3.0 License](LICENSE)（コントリビューター規約は [CLA.md](CLA.md)）で公開されており、任意のオフライン `CN1` 商用ライセンス（`$19` Founding Pro / `$79` Team Pack・ローカル Ed25519 検証・通信なし；`pro_undo_transaction` 原状復元は永久ライセンス不要）とのデュアルライセンス方式を採用しています。

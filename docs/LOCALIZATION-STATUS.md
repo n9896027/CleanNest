@@ -2,9 +2,13 @@
 
 CleanNest 的源码语言是简体中文。正式对外宣称“完整支持”的语言必须同时满足：String Catalog 有非空翻译、格式占位符一致、主要页面没有回落到简体中文、窄窗口与长文案没有截断关键动作，并完成键盘与 VoiceOver 人工回归。
 
-## 0.22.0（Build 88）候选
+## 0.23.0（Build 89）候选
 
-当前候选 String Catalog 有 7,137 个条目，`en`、`zh-Hans` 和 `zh-Hant` 各有 7,137 个非空值（英文 0 汉字泄漏）。`Sources/CleanNest`（109 文件）与 `Sources/CleanNestCore`（122 文件）两项严格源码审计的 `source_static_missing` 与 `source_dynamic_requires_review` 均为 0；本机全量 XCTest 达 1,178 项（0 失败，2 项条件跳过，0 新增 `defaults domains`）。三阶皮肤（免费默认 `Aurora` + 免费零 Metal `Classic` + Pro 旗舰 `Cosmic Sovereign` 星海鲲鹏）、1600p 内置母片状态行（`33.6 MB`）与 4K 离线扩展槽位三语徽章（`预留` / `Reserved` / `預留`）均经过三语严格源码审计。
+当前候选 String Catalog 有 7,336 个条目，`en`、`zh-Hans` 和 `zh-Hant` 各有 7,336 个非空值（英文 0 汉字泄漏）。`Sources/CleanNest`（113 文件）与 `Sources/CleanNestCore`（125 文件）两项严格源码审计的 `source_static_missing` 与 `source_dynamic_requires_review` 均为 0；本机全量 XCTest 达 1,217 项（0 失败，2 项条件跳过，0 新增 `defaults domains`）。面向个人 AI 的 Agent-Native 控制面板、Tier 1 原生确认卡、延迟清理队列、跨 AI 保护盾账本、10 客户端 MCP / 4 技能目录接入向导与 7 类 AI 开发者存储分类词条均经过双目录三语严格源码审计。
+
+## 历史记录：0.22.0（Build 88）
+
+当时 String Catalog 有 7,137 个条目，`en`、`zh-Hans` 和 `zh-Hant` 各有 7,137 个非空值（英文 0 汉字泄漏）。`Sources/CleanNest`（109 文件）与 `Sources/CleanNestCore`（122 文件）两项严格源码审计的 `source_static_missing` 与 `source_dynamic_requires_review` 均为 0；本机全量 XCTest 达 1,178 项（0 失败，2 项条件跳过，0 新增 `defaults domains`）。三阶皮肤（免费默认 `Aurora` + 免费零 Metal `Classic` + Pro 旗舰 `Cosmic Sovereign` 星海鲲鹏）、1600p 内置母片状态行（`33.6 MB`）与 4K 离线扩展槽位三语徽章（`预留` / `Reserved` / `預留`）均经过三语严格源码审计。
 
 ## 历史记录：0.21.0（Build 87）
 
