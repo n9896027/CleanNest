@@ -1,6 +1,30 @@
 import Darwin
 import Foundation
 
+public struct ActiveLockedCodeSignClone: Identifiable, Codable, Equatable, Hashable, Sendable {
+    public let path: String
+    public let allocatedBytes: Int64
+    public let processName: String?
+    public let processID: Int32?
+    public let openHandleCount: Int
+
+    public var id: String { path }
+
+    public init(
+        path: String,
+        allocatedBytes: Int64,
+        processName: String? = nil,
+        processID: Int32? = nil,
+        openHandleCount: Int = 1
+    ) {
+        self.path = path
+        self.allocatedBytes = max(0, allocatedBytes)
+        self.processName = processName
+        self.processID = processID
+        self.openHandleCount = max(1, openHandleCount)
+    }
+}
+
 public struct CodeSignCloneTrapGroup: Identifiable, Codable, Equatable, Hashable, Sendable {
     public let id: String
     public let bundleIdentifier: String
@@ -9,6 +33,7 @@ public struct CodeSignCloneTrapGroup: Identifiable, Codable, Equatable, Hashable
     public let totalCloneCount: Int
     public let staleClonePaths: [String]
     public let reclaimableBytes: Int64
+    public let activeLockedClones: [ActiveLockedCodeSignClone]
     public let oldestModifiedAt: Date?
     public let latestModifiedAt: Date?
 
@@ -21,7 +46,8 @@ public struct CodeSignCloneTrapGroup: Identifiable, Codable, Equatable, Hashable
         staleClonePaths: [String],
         reclaimableBytes: Int64,
         oldestModifiedAt: Date?,
-        latestModifiedAt: Date?
+        latestModifiedAt: Date?,
+        activeLockedClones: [ActiveLockedCodeSignClone] = []
     ) {
         self.id = id
         self.bundleIdentifier = bundleIdentifier
@@ -30,11 +56,37 @@ public struct CodeSignCloneTrapGroup: Identifiable, Codable, Equatable, Hashable
         self.totalCloneCount = max(0, totalCloneCount)
         self.staleClonePaths = staleClonePaths
         self.reclaimableBytes = max(0, reclaimableBytes)
+        self.activeLockedClones = activeLockedClones
         self.oldestModifiedAt = oldestModifiedAt
         self.latestModifiedAt = latestModifiedAt
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, bundleIdentifier, appDisplayName, containerPath, totalCloneCount
+        case staleClonePaths, reclaimableBytes, activeLockedClones, oldestModifiedAt, latestModifiedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id),
+            bundleIdentifier: try c.decode(String.self, forKey: .bundleIdentifier),
+            appDisplayName: try c.decode(String.self, forKey: .appDisplayName),
+            containerPath: try c.decode(String.self, forKey: .containerPath),
+            totalCloneCount: try c.decode(Int.self, forKey: .totalCloneCount),
+            staleClonePaths: try c.decode([String].self, forKey: .staleClonePaths),
+            reclaimableBytes: try c.decode(Int64.self, forKey: .reclaimableBytes),
+            oldestModifiedAt: try c.decodeIfPresent(Date.self, forKey: .oldestModifiedAt),
+            latestModifiedAt: try c.decodeIfPresent(Date.self, forKey: .latestModifiedAt),
+            activeLockedClones: try c.decodeIfPresent([ActiveLockedCodeSignClone].self, forKey: .activeLockedClones) ?? []
+        )
+    }
+
     public var staleCloneCount: Int { staleClonePaths.count }
+    public var activeLockedCloneCount: Int { activeLockedClones.count }
+    public var activeLockedBytes: Int64 {
+        activeLockedClones.reduce(0) { $0 + max(0, $1.allocatedBytes) }
+    }
 }
 
 public enum ProjectBuildCacheKind: String, CaseIterable, Codable, Hashable, Sendable {
@@ -274,6 +326,8 @@ public struct HiddenSpaceTrapScanner: Sendable {
 
     public func scan(
         runningBundleIdentifiers: Set<String>? = nil,
+        openFilePaths: [String]? = nil,
+        openFileRecords: [AgentWorkspaceOpenFile]? = nil,
         now: Date = Date()
     ) -> HiddenSpaceTrapSnapshot {
         let installedIndex = buildInstalledAppIndex()
@@ -282,6 +336,8 @@ public struct HiddenSpaceTrapScanner: Sendable {
         let clones = scanCodeSignClones(
             installedIndex: installedIndex,
             activeBundles: activeBundles,
+            openFilePaths: openFilePaths,
+            openFileRecords: openFileRecords,
             now: now
         )
         let buildCaches = scanProjectBuildCaches(now: now)
@@ -305,6 +361,8 @@ public struct HiddenSpaceTrapScanner: Sendable {
     private func scanCodeSignClones(
         installedIndex: InstalledAppIndex,
         activeBundles: Set<String>,
+        openFilePaths: [String]?,
+        openFileRecords: [AgentWorkspaceOpenFile]?,
         now: Date
     ) -> [CodeSignCloneTrapGroup] {
         guard let userRoot = configuration.customDarwinUserRoot ?? Self.currentDarwinUserRootDirectory() else {
@@ -323,6 +381,37 @@ public struct HiddenSpaceTrapScanner: Sendable {
             includingPropertiesForKeys: nil,
             options: [.skipsHiddenFiles]
         )) ?? []
+
+        var cachedOpenRecords: [AgentWorkspaceOpenFile]? = openFileRecords
+        let cachedOpenPaths: [String]? = openFilePaths
+        func resolveOpenMatches(under clonePath: String) -> (count: Int, processName: String?, processID: Int32?) {
+            let normalizedClone = CleanNestPath.fastNormalized(clonePath)
+            let resolvedClone = CleanNestPath.fastNormalized(URL(fileURLWithPath: clonePath).resolvingSymlinksInPath().path)
+            let prefixes = Set([normalizedClone, resolvedClone])
+            func matchesPath(_ raw: String) -> Bool {
+                let norm = CleanNestPath.fastNormalized(raw)
+                return prefixes.contains { prefix in
+                    norm == prefix || norm.hasPrefix(prefix + "/")
+                }
+            }
+            if cachedOpenRecords == nil && cachedOpenPaths == nil {
+                cachedOpenRecords = Self.captureCurrentUserOpenFilesSync()
+            }
+            if let records = cachedOpenRecords {
+                let hits = records.filter { matchesPath($0.path) }
+                if !hits.isEmpty {
+                    let first = hits[0]
+                    return (hits.count, first.commandName, first.processID)
+                }
+            }
+            if let paths = cachedOpenPaths {
+                let count = paths.reduce(0) { $0 + (matchesPath($1) ? 1 : 0) }
+                if count > 0 {
+                    return (count, nil, nil)
+                }
+            }
+            return (0, nil, nil)
+        }
 
         var groups: [CodeSignCloneTrapGroup] = []
         let suffix = ".code_sign_clone"
@@ -375,6 +464,8 @@ public struct HiddenSpaceTrapScanner: Sendable {
 
             var stalePaths: [String] = []
             var reclaimable: Int64 = 0
+            var activeLockedClones: [ActiveLockedCodeSignClone] = []
+            var lockedTotalBytes: Int64 = 0
             for (idx, clone) in validClones.enumerated() {
                 if idx == 0 && keepNewestOne {
                     continue
@@ -388,13 +479,28 @@ public struct HiddenSpaceTrapScanner: Sendable {
                     expectedDevice: xStat.st_dev,
                     maximumEntries: 40_000
                 )
-                if metrics.allocatedBytes > 0 {
+                guard metrics.allocatedBytes > 0 else { continue }
+                let openMatch = resolveOpenMatches(under: clone.path)
+                if openMatch.count > 0 {
+                    activeLockedClones.append(
+                        ActiveLockedCodeSignClone(
+                            path: clone.path,
+                            allocatedBytes: metrics.allocatedBytes,
+                            processName: openMatch.processName,
+                            processID: openMatch.processID,
+                            openHandleCount: openMatch.count
+                        )
+                    )
+                    lockedTotalBytes += metrics.allocatedBytes
+                } else {
                     stalePaths.append(clone.path)
                     reclaimable += metrics.allocatedBytes
                 }
             }
 
-            guard !stalePaths.isEmpty, reclaimable >= configuration.minimumCloneGroupBytes else {
+            let combinedBytes = reclaimable + lockedTotalBytes
+            guard (!stalePaths.isEmpty || !activeLockedClones.isEmpty),
+                  combinedBytes >= configuration.minimumCloneGroupBytes else {
                 continue
             }
 
@@ -412,12 +518,34 @@ public struct HiddenSpaceTrapScanner: Sendable {
                     staleClonePaths: stalePaths,
                     reclaimableBytes: reclaimable,
                     oldestModifiedAt: validClones.last?.modifiedAt,
-                    latestModifiedAt: validClones.first?.modifiedAt
+                    latestModifiedAt: validClones.first?.modifiedAt,
+                    activeLockedClones: activeLockedClones
                 )
             )
         }
 
-        return groups.sorted { $0.reclaimableBytes > $1.reclaimableBytes }
+        return groups.sorted { ($0.reclaimableBytes + $0.activeLockedBytes) > ($1.reclaimableBytes + $1.activeLockedBytes) }
+    }
+
+    private static func captureCurrentUserOpenFilesSync() -> [AgentWorkspaceOpenFile] {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        process.arguments = ["-nP", "-a", "-u", String(getuid()), "-Fpcn"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0,
+                  let text = String(data: data, encoding: .utf8) else {
+                return []
+            }
+            return AgentWorkspaceOpenFileProbe.parseLsofFieldOutput(text)
+        } catch {
+            return []
+        }
     }
 
     // MARK: - 2. Runaway Project Build Caches (.turbo/cache, .next/cache, etc.)

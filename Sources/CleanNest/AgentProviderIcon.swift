@@ -31,6 +31,7 @@ struct AgentProviderIcon: View {
         case .cursor: return "cursorarrow.rays"
         case .windsurf: return "wind"
         case .t3Code: return "sparkles.rectangle.stack"
+        case .orca: return "sparkles.tv"
         }
     }
 }

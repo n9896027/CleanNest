@@ -697,6 +697,10 @@ public struct CleanNestCLIRunner: Sendable {
                 protectedAccessConfirmed: false
             )
         }()
+        async let openFileTask = hostScannerOverrides.openFiles()
+        async let commandsTask = hostScannerOverrides.modelCommands()
+        let runtimeSnapshot = await runtimeSnapshotTask
+        let openPaths = await openFileTask
         async let trapsTask: HiddenSpaceTrapSnapshot? = {
             if let provider = hostScannerOverrides.hiddenTrapsProvider {
                 return await provider(stdHome)
@@ -706,14 +710,11 @@ public struct CleanNestCLIRunner: Sendable {
                     homeDirectory: stdHome,
                     hasFullDiskAccess: false
                 )
-                return HiddenSpaceTrapScanner(configuration: config).scan()
+                return HiddenSpaceTrapScanner(configuration: config).scan(
+                    openFilePaths: openPaths ?? []
+                )
             }.value
         }()
-
-        async let openFileTask = hostScannerOverrides.openFiles()
-        async let commandsTask = hostScannerOverrides.modelCommands()
-        let runtimeSnapshot = await runtimeSnapshotTask
-        let openPaths = await openFileTask
         async let artifactsTask = AgentWorktreeSlimmer(
             homeDirectory: stdHome, repositoryRoots: hostScannerOverrides.repositoryRoots, openFileProbe: { openPaths }
         ).scan()

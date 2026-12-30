@@ -576,6 +576,24 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
                         .init(kind: .memoryAndPlans, exact: ["skills", "rules", "plugins", "plans", "artifacts"]),
                         .init(kind: .runtime, exact: ["providers", "mcp", "tools"])
                     ] + shared
+                ),
+                .init(
+                    provider: .orca,
+                    verification: .verifiedReadOnly,
+                    roots: [
+                        .init(base: .applicationSupport, relativePath: "orca/agy-sessions", defaultKind: .activeSessions),
+                        .init(base: .applicationSupport, relativePath: "orca/chat-scratch", defaultKind: .temporaryFiles),
+                        .init(base: .home, relativePath: ".orca/workspaces", defaultKind: .activeSessions)
+                    ],
+                    bundleIdentifiers: ["com.orca.desktop", "dev.orca.app"],
+                    applicationNames: ["Orca"],
+                    processMarkers: ["orca"],
+                    artifactRules: [
+                        .init(kind: .activeSessions, exact: ["brain", "sessions", "conversations"], suffixes: [".jsonl"]),
+                        .init(kind: .temporaryFiles, exact: ["scratch", "chat-scratch", "tmp", "temp"]),
+                        .init(kind: .logs, exact: ["logs", "traces"], suffixes: [".log"]),
+                        .init(kind: .caches, exact: ["cache", "caches"], contains: ["cache"])
+                    ] + shared
                 )
             ],
             desktopProducts: [

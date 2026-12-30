@@ -15,6 +15,7 @@ public enum AgentWorkspaceProvider: String, CaseIterable, Codable, Hashable, Ide
     case cursor
     case windsurf
     case t3Code
+    case orca
 
     public var id: String { rawValue }
 
@@ -33,6 +34,7 @@ public enum AgentWorkspaceProvider: String, CaseIterable, Codable, Hashable, Ide
         case .cursor: return "Cursor"
         case .windsurf: return "Windsurf"
         case .t3Code: return "T3 Code · Antigravity"
+        case .orca: return "Orca"
         }
     }
 
@@ -282,6 +284,11 @@ public struct AgentWorkspaceArtifact: Identifiable, Codable, Equatable, Sendable
     public let actionCandidates: [AgentWorkspaceActionCandidate]
     public let actionCandidateLimitReached: Bool
     public let configurationReferenceReport: ModelConfigurationReferenceReport?
+    public let coldSessionBytes: Int64
+    public let coldSessionFileCount: Int
+    public let coldSessionPaths: [String]
+    public let hotSessionBytes: Int64
+    public let hotSessionFileCount: Int
 
     public var actionableBytes: Int64 {
         actionCandidates.saturatingSum(of: \AgentWorkspaceActionCandidate.identity.allocatedBytes)
@@ -309,7 +316,12 @@ public struct AgentWorkspaceArtifact: Identifiable, Codable, Equatable, Sendable
         diagnostic: String?,
         actionCandidates: [AgentWorkspaceActionCandidate] = [],
         actionCandidateLimitReached: Bool = false,
-        configurationReferenceReport: ModelConfigurationReferenceReport? = nil
+        configurationReferenceReport: ModelConfigurationReferenceReport? = nil,
+        coldSessionBytes: Int64 = 0,
+        coldSessionFileCount: Int = 0,
+        coldSessionPaths: [String] = [],
+        hotSessionBytes: Int64 = 0,
+        hotSessionFileCount: Int = 0
     ) {
         self.id = id
         self.provider = provider
@@ -333,6 +345,52 @@ public struct AgentWorkspaceArtifact: Identifiable, Codable, Equatable, Sendable
         self.actionCandidates = actionCandidates
         self.actionCandidateLimitReached = actionCandidateLimitReached
         self.configurationReferenceReport = configurationReferenceReport
+        self.coldSessionBytes = max(0, coldSessionBytes)
+        self.coldSessionFileCount = max(0, coldSessionFileCount)
+        self.coldSessionPaths = coldSessionPaths
+        self.hotSessionBytes = max(0, hotSessionBytes)
+        self.hotSessionFileCount = max(0, hotSessionFileCount)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, provider, kind, sourcePaths, allocatedBytes, logicalBytes, fileCount, directoryCount
+        case activeFileCount, recentlyModifiedFileCount, oldFileCount, previewBytes
+        case largestFileBytes, largestFilePath, latestModificationDate, disposition, protectionReasons
+        case isComplete, diagnostic, actionCandidates, actionCandidateLimitReached, configurationReferenceReport
+        case coldSessionBytes, coldSessionFileCount, coldSessionPaths, hotSessionBytes, hotSessionFileCount
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id),
+            provider: try c.decode(AgentWorkspaceProvider.self, forKey: .provider),
+            kind: try c.decode(AgentArtifactKind.self, forKey: .kind),
+            sourcePaths: try c.decode([String].self, forKey: .sourcePaths),
+            allocatedBytes: try c.decode(Int64.self, forKey: .allocatedBytes),
+            logicalBytes: try c.decode(Int64.self, forKey: .logicalBytes),
+            fileCount: try c.decode(Int.self, forKey: .fileCount),
+            directoryCount: try c.decode(Int.self, forKey: .directoryCount),
+            activeFileCount: try c.decode(Int.self, forKey: .activeFileCount),
+            recentlyModifiedFileCount: try c.decode(Int.self, forKey: .recentlyModifiedFileCount),
+            oldFileCount: try c.decode(Int.self, forKey: .oldFileCount),
+            previewBytes: try c.decode(Int64.self, forKey: .previewBytes),
+            largestFileBytes: try c.decode(Int64.self, forKey: .largestFileBytes),
+            largestFilePath: try c.decodeIfPresent(String.self, forKey: .largestFilePath),
+            latestModificationDate: try c.decodeIfPresent(Date.self, forKey: .latestModificationDate),
+            disposition: try c.decode(AgentArtifactDisposition.self, forKey: .disposition),
+            protectionReasons: try c.decode([String].self, forKey: .protectionReasons),
+            isComplete: try c.decode(Bool.self, forKey: .isComplete),
+            diagnostic: try c.decodeIfPresent(String.self, forKey: .diagnostic),
+            actionCandidates: try c.decodeIfPresent([AgentWorkspaceActionCandidate].self, forKey: .actionCandidates) ?? [],
+            actionCandidateLimitReached: try c.decodeIfPresent(Bool.self, forKey: .actionCandidateLimitReached) ?? false,
+            configurationReferenceReport: try c.decodeIfPresent(ModelConfigurationReferenceReport.self, forKey: .configurationReferenceReport),
+            coldSessionBytes: try c.decodeIfPresent(Int64.self, forKey: .coldSessionBytes) ?? 0,
+            coldSessionFileCount: try c.decodeIfPresent(Int.self, forKey: .coldSessionFileCount) ?? 0,
+            coldSessionPaths: try c.decodeIfPresent([String].self, forKey: .coldSessionPaths) ?? [],
+            hotSessionBytes: try c.decodeIfPresent(Int64.self, forKey: .hotSessionBytes) ?? 0,
+            hotSessionFileCount: try c.decodeIfPresent(Int.self, forKey: .hotSessionFileCount) ?? 0
+        )
     }
 
     public func withoutActionCandidates() -> AgentWorkspaceArtifact {
@@ -358,7 +416,12 @@ public struct AgentWorkspaceArtifact: Identifiable, Codable, Equatable, Sendable
             diagnostic: diagnostic,
             actionCandidates: [],
             actionCandidateLimitReached: false,
-            configurationReferenceReport: configurationReferenceReport
+            configurationReferenceReport: configurationReferenceReport,
+            coldSessionBytes: coldSessionBytes,
+            coldSessionFileCount: coldSessionFileCount,
+            coldSessionPaths: coldSessionPaths,
+            hotSessionBytes: hotSessionBytes,
+            hotSessionFileCount: hotSessionFileCount
         )
     }
 }
@@ -658,7 +721,7 @@ public struct AgentWorkspaceScanner: Sendable {
         public init(
             recentInterval: TimeInterval = 15 * 60,
             oldInterval: TimeInterval = 30 * 86_400,
-            sessionCandidateInterval: TimeInterval = 60 * 86_400,
+            sessionCandidateInterval: TimeInterval = 14 * 86_400,
             installerLeftoverMinimumBytes: Int64 = 16 * 1_024 * 1_024,
             largeFileWarningBytes: Int64 = 256 * 1_024 * 1_024,
             largeFileCriticalBytes: Int64 = 2 * 1_024 * 1_024 * 1_024,
@@ -702,6 +765,11 @@ public struct AgentWorkspaceScanner: Sendable {
         var oldFileCount = 0
         var settledBytes: Int64 = 0
         var oldBytes: Int64 = 0
+        var coldSessionBytes: Int64 = 0
+        var coldSessionFileCount = 0
+        var coldSessionPaths: Set<String> = []
+        var hotSessionBytes: Int64 = 0
+        var hotSessionFileCount = 0
         var largestFileBytes: Int64 = 0
         var largestFilePath: String?
         var latestModificationDate: Date?
@@ -720,6 +788,13 @@ public struct AgentWorkspaceScanner: Sendable {
             oldFileCount += other.oldFileCount
             settledBytes = Self.add(settledBytes, other.settledBytes)
             oldBytes = Self.add(oldBytes, other.oldBytes)
+            coldSessionBytes = Self.add(coldSessionBytes, other.coldSessionBytes)
+            coldSessionFileCount += other.coldSessionFileCount
+            for path in other.coldSessionPaths where coldSessionPaths.count < 128 {
+                coldSessionPaths.insert(path)
+            }
+            hotSessionBytes = Self.add(hotSessionBytes, other.hotSessionBytes)
+            hotSessionFileCount += other.hotSessionFileCount
             if other.largestFileBytes > largestFileBytes {
                 largestFileBytes = other.largestFileBytes
                 largestFilePath = other.largestFilePath
@@ -1095,9 +1170,12 @@ public struct AgentWorkspaceScanner: Sendable {
                 )
             }()
             let configurationRequiresReview = configurationReferenceReport?.requiresReview ?? false
+            let hasIsolatedColdSessions = kind == .activeSessions
+                && activityProbeSucceeded
+                && combined.isComplete
+                && combined.coldSessionBytes > 0
             let protectedByActivity = !activityProbeSucceeded
-                || combined.activeFileCount > 0
-                || combined.recentlyModifiedFileCount > 0
+                || (!hasIsolatedColdSessions && (combined.activeFileCount > 0 || combined.recentlyModifiedFileCount > 0))
             var disposition = disposition(
                 kind: kind,
                 protectedByActivity: protectedByActivity,
@@ -1114,7 +1192,9 @@ public struct AgentWorkspaceScanner: Sendable {
                 switch kind {
                 case .caches, .temporaryFiles, .logs, .installerLeftovers:
                     previewBytes = combined.settledBytes
-                case .activeSessions, .archivedSessions, .backups, .generatedMedia:
+                case .activeSessions:
+                    previewBytes = max(combined.oldBytes, combined.coldSessionBytes)
+                case .archivedSessions, .backups, .generatedMedia:
                     previewBytes = combined.oldBytes
                 case .virtualMachines:
                     previewBytes = virtualMachineGroupIsStale ? combined.oldBytes : 0
@@ -1187,7 +1267,12 @@ public struct AgentWorkspaceScanner: Sendable {
                     : Array(Set(combined.diagnostics)).sorted().joined(separator: " "),
                 actionCandidates: actionCandidates,
                 actionCandidateLimitReached: configurationRequiresReview ? false : combined.actionCandidateLimitReached,
-                configurationReferenceReport: configurationReferenceReport
+                configurationReferenceReport: configurationReferenceReport,
+                coldSessionBytes: combined.coldSessionBytes,
+                coldSessionFileCount: combined.coldSessionFileCount,
+                coldSessionPaths: combined.coldSessionPaths.sorted(),
+                hotSessionBytes: combined.hotSessionBytes,
+                hotSessionFileCount: combined.hotSessionFileCount
             )
         }
         return AgentWorkspaceAgentSnapshot(
@@ -1352,6 +1437,16 @@ public struct AgentWorkspaceScanner: Sendable {
         result.oldFileCount = age >= configuration.oldInterval ? 1 : 0
         if !isActive, age > configuration.recentInterval { result.settledBytes = allocated }
         if !isActive, age >= configuration.oldInterval { result.oldBytes = allocated }
+        if effectiveKind == .activeSessions {
+            if !isActive, age >= configuration.sessionCandidateInterval {
+                result.coldSessionBytes = allocated
+                result.coldSessionFileCount = 1
+                result.coldSessionPaths.insert(normalizedPath)
+            } else {
+                result.hotSessionBytes = allocated
+                result.hotSessionFileCount = 1
+            }
+        }
         result.largestFileBytes = logical
         result.largestFilePath = normalizedPath
         result.latestModificationDate = modified
