@@ -1,6 +1,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import Security
 import XCTest
 @testable import CleanNestCore
 @testable import CleanNestMutation
@@ -139,6 +140,73 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         let response = try await trustedClient.send(ProAutopilotIPCRequest(method: "cleannest.pro_discover_candidates"))
         XCTAssertTrue(response.ok)
         XCTAssertNotNil(response.payload?.objectValue?["snapshot_id"]?.stringValue)
+    }
+
+    func testLivePeerTrustValidatorDoesNotPassInvalidFlagsToSecCodeCheckValidity() throws {
+        var auditToken = audit_token_t()
+        var tokenCount = mach_msg_type_number_t(
+            MemoryLayout<audit_token_t>.size / MemoryLayout<natural_t>.size
+        )
+        let kernStatus: kern_return_t = withUnsafeMutablePointer(to: &auditToken) { tokenPtr in
+            tokenPtr.withMemoryRebound(to: integer_t.self, capacity: Int(tokenCount)) { intPtr in
+                task_info(mach_task_self_, task_flavor_t(TASK_AUDIT_TOKEN), intPtr, &tokenCount)
+            }
+        }
+        XCTAssertEqual(kernStatus, KERN_SUCCESS)
+
+        let tokenData = withUnsafeBytes(of: &auditToken) { Data($0) }
+        XCTAssertEqual(tokenData.count, MemoryLayout<audit_token_t>.size)
+
+        let selfPeer = ProIPCPeerIdentity(
+            uid: getuid(),
+            pid: getpid(),
+            auditTokenData: tokenData
+        )
+        let liveValidator = LiveProIPCPeerTrustValidator(
+            expectedUID: getuid(),
+            expectedIdentifier: ProAutopilotIPCConstants.mcpBundleIdentifier,
+            expectedTeamID: ProAutopilotIPCConstants.expectedTeamID
+        )
+        let result = liveValidator.validate(peer: selfPeer)
+
+        // Dynamic SecCodeCheckValidity must never fail with errSecCSInvalidFlags (-67070);
+        // the current test host does not match com.zone.cleannest.mcp, so it must reach requirement evaluation (-67050).
+        XCTAssertNotEqual(result, .rejected("sec_code_validity_failed:\(errSecCSInvalidFlags)"))
+        XCTAssertEqual(result, .rejected("sec_code_validity_failed:\(errSecCSReqFailed)"))
+
+        // Verify the same live audit token passes SecCodeCheckValidity with empty SecCSFlags()
+        // against its own designated requirement (and confirm kSecCSCheckAllArchitectures would fail with -67070).
+        let attributes: [String: Any] = [kSecGuestAttributeAudit as String: tokenData]
+        var guestCode: SecCode?
+        XCTAssertEqual(
+            SecCodeCopyGuestWithAttributes(nil, attributes as CFDictionary, SecCSFlags(), &guestCode),
+            errSecSuccess
+        )
+        let liveGuest = try XCTUnwrap(guestCode)
+        var staticCode: SecStaticCode?
+        XCTAssertEqual(
+            SecCodeCopyStaticCode(liveGuest, SecCSFlags(), &staticCode),
+            errSecSuccess
+        )
+        let liveStatic = try XCTUnwrap(staticCode)
+        var designatedRequirement: SecRequirement?
+        XCTAssertEqual(
+            SecCodeCopyDesignatedRequirement(liveStatic, SecCSFlags(), &designatedRequirement),
+            errSecSuccess
+        )
+        let selfRequirement = try XCTUnwrap(designatedRequirement)
+        XCTAssertEqual(
+            SecCodeCheckValidity(liveGuest, SecCSFlags(), selfRequirement),
+            errSecSuccess
+        )
+        XCTAssertEqual(
+            SecCodeCheckValidity(
+                liveGuest,
+                SecCSFlags(rawValue: kSecCSCheckAllArchitectures),
+                selfRequirement
+            ),
+            errSecCSInvalidFlags
+        )
     }
 
     // MARK: - Red-Team 2: Pro MCP Tools Reject Arbitrary Path / PID / Unknown Arguments

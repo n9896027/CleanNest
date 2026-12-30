@@ -101,7 +101,7 @@ public struct LiveProIPCPeerTrustValidator: ProIPCPeerTrustValidating, Sendable 
 
         let checkStatus = SecCodeCheckValidity(
             guestCode,
-            SecCSFlags(rawValue: kSecCSCheckAllArchitectures),
+            SecCSFlags(),
             requirement
         )
         guard checkStatus == errSecSuccess else {
