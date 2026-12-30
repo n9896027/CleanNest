@@ -1398,12 +1398,20 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         try ProSecureFileIO.atomicWrite0600(data: try enc.encode(snap), to: queueURL)
 
         let openBox = OptionalOpenPathsBox([target.path])
+        let startupProbeCount = CounterBox()
         let service = DeferredCleanupQueueService(
             queueURL: queueURL,
             ledgerURL: ledgerURL,
             homeDirectory: root,
+            preferenceStore: ProPreferenceLedgerStore(
+                storageURL: root.appendingPathComponent("dq-restart-prefs.json"),
+                evolutionMemoryURL: nil
+            ),
             settleDelaySeconds: 0.01,
-            openFilesProvider: { openBox.paths },
+            openFilesProvider: {
+                startupProbeCount.increment()
+                return openBox.paths
+            },
             trashExecutor: trashExec
         )
         service.start()
@@ -1412,10 +1420,19 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         // Stale cross-restart PID MUST have been stripped to nil immediately on start().
         XCTAssertNil(service.allItems().first?.blockingPID)
 
+        // Ensure start()'s detached startup sweep observes the locked file first so the
+        // explicit triggerExitCheck below deterministically validates the non-ignored PID path.
+        let startupSweepDeadline = Date().addingTimeInterval(2.0)
+        while startupProbeCount.value == 0 && Date() < startupSweepDeadline {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
+
         // Once lsof clears, even a trigger from an unrelated bundle/PID must NOT stall on old PID.
         openBox.set([])
         let processed = await service.triggerExitCheck(forExitedPID: 999_999, exitedBundleIdentifier: "com.example.Unrelated")
         XCTAssertEqual(processed.first?.status, .completed)
+        XCTAssertEqual(service.allItems().first?.status, .completed)
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
 
@@ -2561,6 +2578,196 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertEqual(deferredByID[dirtyDeferredItem.id]?.status, .failed)
         XCTAssertTrue(deferredByID[dirtyDeferredItem.id]?.errorDescription?.contains("git_worktree_dirty") == true)
         XCTAssertTrue(FileManager.default.fileExists(atPath: dirtyDeferredBuild.path))
+    }
+
+    // MARK: - Concurrent Deferred Queue Exclusive Claim & Cancel-Before-Execute Protection
+
+    func testDeferredQueueConcurrentProcessClaimsItemsExclusivelyWithoutDoubleTrash() async throws {
+        let root = try makeTempDir(prefix: "cn-dq-race")
+        let trashDir = root.appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: trashDir, withIntermediateDirectories: true)
+        let (_, gate) = try makeProGate(in: root, activate: true)
+
+        let targetFile = root.appendingPathComponent("Library/Caches/concurrent-defer/payload.bin")
+        let originalIdentity = try writeTargetFile(targetFile, size: 12_288)
+        let queueURL = root.appendingPathComponent("concurrent-deferred-queue.json")
+        let ledgerURL = root.appendingPathComponent("concurrent-deferred-ledger.json")
+        let prefStore = ProPreferenceLedgerStore(
+            storageURL: root.appendingPathComponent("concurrent-prefs.json"),
+            evolutionMemoryURL: nil
+        )
+
+        let txID = "tx_concurrent_defer_001"
+        let seeded = DeferredCleanupQueueItem(
+            transactionID: txID,
+            domain: .regenerableCache,
+            path: targetFile.path,
+            displayName: "payload.bin",
+            allocatedBytes: 12_288,
+            expectedDeviceID: originalIdentity.deviceID,
+            expectedInode: originalIdentity.fileID,
+            expectedMtimeSeconds: originalIdentity.modificationSeconds,
+            expectedMtimeNanoseconds: originalIdentity.modificationNanoseconds,
+            blockingProcessName: "StaleBlocker",
+            blockingPID: getpid(),
+            blockingBundleIdentifier: "com.example.StaleBlocker"
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try ProSecureFileIO.atomicWrite0600(
+            data: try encoder.encode(DeferredCleanupQueueSnapshot(items: [seeded])),
+            to: queueURL
+        )
+
+        let trashCallCounter = CounterBox()
+        let service = DeferredCleanupQueueService(
+            queueURL: queueURL,
+            ledgerURL: ledgerURL,
+            homeDirectory: root,
+            preferenceStore: prefStore,
+            settleDelaySeconds: 0.01,
+            openFilesProvider: { [] },
+            domainTrashExecutor: { source, _ in
+                trashCallCounter.increment()
+                // Hold the in-flight execution window open so concurrent triggerExitCheck() calls
+                // and the start() sweep deterministically overlap on the same queue item.
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                let dest = trashDir.appendingPathComponent("\(source.lastPathComponent)-\(UUID().uuidString.prefix(6))")
+                do {
+                    try FileManager.default.moveItem(at: source, to: dest)
+                    return TrashOutcome(source: source, trashedURL: dest, errorDescription: nil)
+                } catch {
+                    return TrashOutcome(source: source, trashedURL: nil, errorDescription: error.localizedDescription)
+                }
+            }
+        )
+
+        // Overlay start()'s detached restart sweep with concurrent triggerExitCheck() passes.
+        service.start()
+        defer { service.stop() }
+
+        let groupResults = await withTaskGroup(of: [DeferredCleanupQueueItem].self) { group in
+            let delaysMs: [UInt64] = [0, 0, 5, 15, 30, 60]
+            for (idx, delayMs) in delaysMs.enumerated() {
+                group.addTask {
+                    if delayMs > 0 {
+                        try? await Task.sleep(nanoseconds: delayMs * 1_000_000)
+                    }
+                    return await service.triggerExitCheck(
+                        forExitedPID: Int32(900_000 + idx),
+                        exitedBundleIdentifier: "com.example.ConcurrentTrigger\(idx)"
+                    )
+                }
+            }
+            var collected: [[DeferredCleanupQueueItem]] = []
+            for await pass in group {
+                collected.append(pass)
+            }
+            return collected
+        }
+
+        // If start()'s detached sweep claimed the item first, wait deterministically until it settles.
+        let deadline = Date().addingTimeInterval(3.0)
+        while service.allItems().first?.status == .queued && Date() < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        // Any subsequent pass after completion must be a no-op and never mutate terminal status.
+        let postPass = await service.triggerExitCheck()
+        XCTAssertTrue(postPass.isEmpty)
+
+        // At most one TaskGroup pass (or start()'s sweep) could claim and complete the item.
+        let returnedItems = groupResults.flatMap { $0 }
+        XCTAssertLessThanOrEqual(returnedItems.count, 1)
+        if let onlyReturned = returnedItems.first {
+            XCTAssertEqual(onlyReturned.status, .completed)
+        }
+
+        XCTAssertEqual(trashCallCounter.value, 1, "Concurrent deferred queue passes must trash each item exactly once")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: targetFile.path))
+
+        let memoryItems = service.allItems()
+        XCTAssertEqual(memoryItems.count, 1)
+        XCTAssertEqual(memoryItems.first?.status, .completed)
+        XCTAssertNil(memoryItems.first?.errorDescription)
+        XCTAssertEqual(memoryItems.first?.ledgerRecordID, txID)
+
+        // Persisted snapshot on disk must also record immutable `.completed` (never overwritten to `.failed`).
+        let persistedData = try XCTUnwrap(ProSecureFileIO.readBoundedRegularFile(at: queueURL, maxBytes: 512 * 1_024))
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let persistedSnap = try decoder.decode(DeferredCleanupQueueSnapshot.self, from: persistedData)
+        XCTAssertEqual(persistedSnap.items.count, 1)
+        XCTAssertEqual(persistedSnap.items.first?.status, .completed)
+
+        // Ledger must hold exactly one confirmed `.movedToTrash` record.
+        let ledgerRecords = CleanupLedgerTransactions.shared.transact(.read, at: ledgerURL).snapshot.records
+        XCTAssertEqual(ledgerRecords.count, 1)
+        let record = try XCTUnwrap(ledgerRecords.first)
+        XCTAssertEqual(record.id, txID)
+        XCTAssertEqual(record.items.count, 1)
+        XCTAssertEqual(record.items.first?.status, .movedToTrash)
+
+        // The single ledger record must restore cleanly in place via `pro_undo_transaction`.
+        let engine = ProAutopilotExecutionEngine(
+            homeDirectory: root,
+            ledgerURL: ledgerURL,
+            licenseGate: gate,
+            preferenceStore: prefStore,
+            deferredQueue: service,
+            planStore: PendingAgentOptimizationPlanStore(storageURL: root.appendingPathComponent("concurrent-plans.json")),
+            openFilesProvider: { [] }
+        )
+        let undoResp = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_undo_transaction",
+            arguments: ["transaction_id": .string(txID)]
+        ))
+        XCTAssertTrue(undoResp.ok)
+        XCTAssertEqual(undoResp.payload?.objectValue?["restored_count"], .number(1))
+        XCTAssertEqual(undoResp.payload?.objectValue?["failed_count"], .number(0))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: targetFile.path))
+        let restoredIdentity = try CleanupExecutionIdentity.capture(at: targetFile, allowSymbolicLink: false)
+        XCTAssertEqual(restoredIdentity, originalIdentity)
+
+        // Cancel-before-execute guard: cancelling while openFilesProvider is awaiting must prevent
+        // `domainTrashExecutor` from ever running and preserve `.cancelled` monotonically.
+        let cancelTarget = root.appendingPathComponent("Library/Caches/concurrent-defer/cancel-me.bin")
+        let cancelIdentity = try writeTargetFile(cancelTarget, size: 4_096)
+        let cancelTrashCounter = CounterBox()
+        let cancelService = DeferredCleanupQueueService(
+            queueURL: root.appendingPathComponent("cancel-deferred-queue.json"),
+            ledgerURL: root.appendingPathComponent("cancel-deferred-ledger.json"),
+            homeDirectory: root,
+            preferenceStore: prefStore,
+            settleDelaySeconds: 0.01,
+            openFilesProvider: {
+                try? await Task.sleep(nanoseconds: 80_000_000)
+                return []
+            },
+            domainTrashExecutor: { source, _ in
+                cancelTrashCounter.increment()
+                return TrashOutcome(source: source, trashedURL: nil, errorDescription: "should_not_execute")
+            }
+        )
+        let cancelQueued = try cancelService.enqueue(DeferredCleanupQueueItem(
+            transactionID: "tx_concurrent_cancel_002",
+            domain: .regenerableCache,
+            path: cancelTarget.path,
+            displayName: "cancel-me.bin",
+            allocatedBytes: 4_096,
+            expectedDeviceID: cancelIdentity.deviceID,
+            expectedInode: cancelIdentity.fileID,
+            expectedMtimeSeconds: cancelIdentity.modificationSeconds,
+            expectedMtimeNanoseconds: cancelIdentity.modificationNanoseconds
+        ))
+        async let passWhileCancelling = cancelService.triggerExitCheck()
+        try await Task.sleep(nanoseconds: 20_000_000)
+        XCTAssertTrue(try cancelService.cancelItem(id: cancelQueued.id))
+        let cancelledPassResult = await passWhileCancelling
+        XCTAssertTrue(cancelledPassResult.isEmpty)
+        XCTAssertEqual(cancelTrashCounter.value, 0, "Cancelled deferred item must never enter domainTrashExecutor")
+        XCTAssertEqual(cancelService.allItems().first?.status, .cancelled)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cancelTarget.path))
     }
 
     // MARK: - Git Repo & Backdate Helpers for Real-Domain Integration Tests
