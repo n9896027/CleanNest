@@ -9,15 +9,18 @@ import Foundation
 /// After a settle delay (default 1.5s), re-verifies `(st_dev, st_ino, mtime)` and `lsof == 0`
 /// before moving the item to Trash and recording it into `CleanupExecutionLedger`.
 public final class DeferredCleanupQueueService: @unchecked Sendable {
-    public typealias OpenFilesProvider = @Sendable () async -> [String]
+    public typealias OpenFilesProvider = @Sendable () async -> [String]?
     public typealias TrashExecutor = @Sendable (URL) async -> TrashOutcome
+    public typealias DomainTrashExecutor = @Sendable (URL, ProAutopilotDomain) async -> TrashOutcome
+    public typealias GitStatusProvider = @Sendable (URL) async -> ProjectGitWorktreeStatus
 
     public let queueURL: URL
     public let ledgerURL: URL
     public let homeDirectory: URL
     public let settleDelaySeconds: TimeInterval
     private let openFilesProvider: OpenFilesProvider
-    private let trashExecutor: TrashExecutor
+    private let domainTrashExecutor: DomainTrashExecutor
+    private let gitStatusProvider: GitStatusProvider
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "com.zone.cleannest.deferred-cleanup", qos: .utility)
     private var snapshot: DeferredCleanupQueueSnapshot
@@ -30,25 +33,62 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
         ledgerURL: URL = CleanNestDataPaths.cleanupExecutionLedger(),
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         settleDelaySeconds: TimeInterval = 1.5,
+        customDarwinUserRoot: URL? = nil,
+        authorizedWorkspaceRoots: [URL] = [],
+        isolatedTrashDirectory: URL? = nil,
         openFilesProvider: OpenFilesProvider? = nil,
-        trashExecutor: TrashExecutor? = nil
+        trashExecutor: TrashExecutor? = nil,
+        domainTrashExecutor: DomainTrashExecutor? = nil,
+        gitStatusProvider: GitStatusProvider? = nil
     ) {
+        let stdHome = homeDirectory.standardizedFileURL
         self.queueURL = queueURL.standardizedFileURL
         self.ledgerURL = ledgerURL.standardizedFileURL
-        self.homeDirectory = homeDirectory.standardizedFileURL
+        self.homeDirectory = stdHome
         self.settleDelaySeconds = max(0.01, settleDelaySeconds)
-        self.openFilesProvider = openFilesProvider ?? {
-            await IdleStorageProbe.openPaths() ?? []
+        let resolvedOpenFilesProvider: OpenFilesProvider = openFilesProvider ?? {
+            await IdleStorageProbe.openPaths()
         }
-        self.trashExecutor = trashExecutor ?? { url in
-            let service = TrashService(
-                policy: SafePathPolicy(homeDirectory: homeDirectory.standardizedFileURL),
-                applicationRecycler: { _ in nil }
-            )
-            if let outcome = await service.trashCleanupTargets([url]).first {
-                return outcome
+        self.openFilesProvider = resolvedOpenFilesProvider
+        if let domainTrashExecutor {
+            self.domainTrashExecutor = domainTrashExecutor
+        } else if let trashExecutor {
+            self.domainTrashExecutor = { url, _ in
+                await trashExecutor(url)
             }
-            return TrashOutcome(source: url, trashedURL: nil, errorDescription: "未能移动目标至废纸篓。")
+        } else {
+            let stdDarwinRoot = customDarwinUserRoot?.standardizedFileURL
+            let stdWorkspaces = authorizedWorkspaceRoots.map(\.standardizedFileURL)
+            let stdIsolatedTrash = isolatedTrashDirectory?.standardizedFileURL
+            self.domainTrashExecutor = { url, domain in
+                let service = TrashService(
+                    policy: SafePathPolicy(
+                        homeDirectory: stdHome,
+                        optedInWorkspaceRoots: stdWorkspaces
+                    ),
+                    applicationRecycler: { _ in nil },
+                    cleanupActivityProbe: {
+                        guard let openPaths = await resolvedOpenFilesProvider() else {
+                            return AgentWorkspaceOpenFileProbe.Result(
+                                records: [],
+                                succeeded: false,
+                                diagnostic: "lsof_probe_unavailable"
+                            )
+                        }
+                        let records = openPaths.map { AgentWorkspaceOpenFile(processID: 0, commandName: "", path: $0) }
+                        return AgentWorkspaceOpenFileProbe.Result(records: records, succeeded: true, diagnostic: "")
+                    }
+                )
+                return await service.trashProAutopilotTarget(
+                    url,
+                    domain: domain,
+                    customDarwinUserRoot: stdDarwinRoot,
+                    isolatedTrashDirectory: stdIsolatedTrash
+                )
+            }
+        }
+        self.gitStatusProvider = gitStatusProvider ?? { repoRoot in
+            await ProjectArtifactScanner.defaultReadOnlyGitStatusProbe(repoRoot)
         }
         self.snapshot = Self.loadFromDisk(at: queueURL.standardizedFileURL) ?? DeferredCleanupQueueSnapshot()
     }
@@ -70,14 +110,28 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
     }
 
     /// Starts NSWorkspace app-termination observer and sweeps persisted items on restart
-    /// without blindly trusting historical PIDs.
+    /// after stripping stale cross-restart `blockingPID` values so PID reuse can never
+    /// wedge queued entries.
     public func start() {
+        var clearedHistoricalPIDs = false
+        var snapshotToPersist: DeferredCleanupQueueSnapshot?
+
         lock.lock()
         guard !isStarted else {
             lock.unlock()
             return
         }
         isStarted = true
+        for index in snapshot.items.indices where snapshot.items[index].status == .queued {
+            if snapshot.items[index].blockingPID != nil {
+                snapshot.items[index].blockingPID = nil
+                clearedHistoricalPIDs = true
+            }
+        }
+        if clearedHistoricalPIDs {
+            snapshot.updatedAt = Date()
+            snapshotToPersist = snapshot
+        }
         workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didTerminateApplicationNotification,
             object: nil,
@@ -91,8 +145,11 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
         }
         lock.unlock()
 
-        // On startup, never blindly trust persisted PIDs from a prior session:
-        // expire overdue entries and check file identity + live lsof directly.
+        if let snapshotToPersist {
+            try? Self.saveToDisk(snapshotToPersist, at: queueURL)
+        }
+
+        // On startup, expire overdue entries and check file identity + live lsof directly.
         Task.detached(priority: .utility) { [weak self] in
             await self?.processEligibleItems(triggerBundleID: nil, triggerPID: nil, ignorePersistedPID: true)
         }
@@ -212,8 +269,11 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
         let candidates = queuedItems()
 
         guard !candidates.isEmpty else { return [] }
-        let openPaths = await openFilesProvider()
-        let normalizedOpen = openPaths.map { CleanNestPath.fastNormalized($0) }
+        // Fail-closed: if lsof open-file probe is unavailable, keep every entry queued
+        // without advancing execution or falsely marking it failed.
+        guard let openPaths = await openFilesProvider() else {
+            return []
+        }
 
         var updatedItems: [DeferredCleanupQueueItem] = []
         var changed = false
@@ -258,16 +318,53 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
                 continue
             }
 
-            // Re-verify lsof == 0.
-            let normTarget = CleanNestPath.fastNormalized(item.path)
-            let stillLocked = normalizedOpen.contains { openPath in
-                openPath == normTarget || openPath.hasPrefix(normTarget + "/")
-            }
-            if stillLocked {
+            // Re-verify lsof == 0 (normalizing /var <-> /private/var and symlinks).
+            if IdleStorageProbe.containsOpenFile(openPaths, matchingPath: item.path) {
                 continue
             }
 
-            // Execute TrashService and record into CleanupExecutionLedger.
+            // Re-verify live Git worktree cleanliness for staleWorktree items (fail-closed).
+            if item.domain == .staleWorktree {
+                let gitInfo = ProjectArtifactScanner.locateGitRepository(
+                    for: targetURL.deletingLastPathComponent(),
+                    boundedBy: homeDirectory
+                )
+                guard let repoRoot = gitInfo.repoRoot else {
+                    var blocked = item
+                    blocked.status = .failed
+                    blocked.updatedAt = now
+                    blocked.errorDescription = "git_probe_unavailable: unable to locate Git repository root for deferred worktree item."
+                    updateItem(blocked)
+                    updatedItems.append(blocked)
+                    changed = true
+                    continue
+                }
+                let gitStatus = await gitStatusProvider(repoRoot)
+                switch gitStatus {
+                case .clean:
+                    break
+                case .dirty:
+                    var blocked = item
+                    blocked.status = .failed
+                    blocked.updatedAt = now
+                    blocked.errorDescription = "git_worktree_dirty: repository has uncommitted changes; deferred cleanup aborted fail-closed."
+                    updateItem(blocked)
+                    updatedItems.append(blocked)
+                    changed = true
+                    continue
+                case .unavailable, .notGitRepository:
+                    var blocked = item
+                    blocked.status = .failed
+                    blocked.updatedAt = now
+                    blocked.errorDescription = "git_probe_unavailable: Git status probe unavailable; deferred cleanup aborted fail-closed."
+                    updateItem(blocked)
+                    updatedItems.append(blocked)
+                    changed = true
+                    continue
+                }
+            }
+
+            // Execute domain-routed TrashService and record into CleanupExecutionLedger.
             let candidate = CleanupCandidate(
                 id: "deferred:\(item.id)",
                 name: item.displayName,
@@ -279,14 +376,20 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
                 detail: "退出触发延迟清理队列执行（事务 \(item.transactionID)）"
             )
             let trashDir = homeDirectory.appendingPathComponent(".Trash", isDirectory: true).standardizedFileURL
+            let existingIDs = Set(
+                CleanupLedgerTransactions.shared.transact(.read, at: ledgerURL).snapshot.records.map(\.id)
+            )
+            let recordID = existingIDs.contains(item.transactionID)
+                ? "\(item.transactionID)_\(item.id)"
+                : item.transactionID
             let initialRecord = CleanupExecutionRecord(
-                id: item.transactionID,
+                id: recordID,
                 candidates: [candidate],
                 freeBytesBefore: nil,
                 now: now
             )
             _ = CleanupLedgerTransactions.shared.transact(.begin(initialRecord), at: ledgerURL)
-            let outcome = await trashExecutor(targetURL)
+            let outcome = await domainTrashExecutor(targetURL, item.domain)
             let completedRecord = initialRecord.applying(
                 outcomes: [outcome],
                 trashDirectory: trashDir,

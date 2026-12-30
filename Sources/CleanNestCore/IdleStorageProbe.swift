@@ -28,17 +28,35 @@ public enum IdleStorageProbe {
         return paths.isEmpty ? nil : paths
     }
 
-    static func containsOpenFile(_ paths: [String], under root: URL) -> Bool {
-        let path = systemPath(root.path)
-        return paths.contains {
-            let candidate = systemPath($0)
-            return candidate == path || candidate.hasPrefix(path + "/")
+    public static func containsOpenFile(_ paths: [String], under root: URL) -> Bool {
+        containsOpenFile(paths, matchingPath: root.path)
+    }
+
+    public static func containsOpenFile(_ paths: [String], matchingPath rawPath: String) -> Bool {
+        let targets = ProPreferenceLedger.equivalentCanonicalPaths(rawPath)
+        guard !targets.isEmpty else { return false }
+        return paths.contains { rawOpen in
+            let candidate = systemPath(CleanNestPath.fastNormalized(rawOpen))
+            return targets.contains { target in
+                candidate == target || candidate.hasPrefix(target + "/")
+            }
         }
     }
 
-    // macOS reports /var and /tmp with or without the system /private alias.
-    static func systemPath(_ path: String) -> String {
-        path.hasPrefix("/var/") || path.hasPrefix("/tmp/") ? "/private" + path : path
+    // macOS reports /var, /tmp, and /etc with or without the system /private alias.
+    public static func systemPath(_ path: String) -> String {
+        let trimmed: String
+        if path.count > 1 && path.hasSuffix("/") {
+            trimmed = String(path.dropLast())
+        } else {
+            trimmed = path
+        }
+        for prefix in ["/var", "/tmp", "/etc"] {
+            if trimmed == prefix || trimmed.hasPrefix(prefix + "/") {
+                return "/private" + trimmed
+            }
+        }
+        return trimmed
     }
 
     static func info(_ url: URL) -> stat? {

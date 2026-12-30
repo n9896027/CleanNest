@@ -1329,7 +1329,7 @@ public struct ProjectArtifactScanner: Sendable {
         return path == canonicalBound || path.hasPrefix(canonicalBound + "/")
     }
 
-    static func locateGitRepository(
+    public static func locateGitRepository(
         for projectRoot: URL,
         boundedBy workspaceRoot: URL
     ) -> (repoRoot: URL?, isWorktree: Bool) {

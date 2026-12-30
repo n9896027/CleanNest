@@ -711,7 +711,8 @@ public struct CleanNestCLIRunner: Sendable {
                     hasFullDiskAccess: false
                 )
                 return HiddenSpaceTrapScanner(configuration: config).scan(
-                    openFilePaths: openPaths ?? []
+                    openFilePaths: openPaths,
+                    openFileProbeFailed: openPaths == nil
                 )
             }.value
         }()

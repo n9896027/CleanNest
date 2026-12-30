@@ -174,24 +174,33 @@ public enum ProIPCBrokerServerError: LocalizedError, Equatable, Sendable {
 /// inside `CleanNest.app`. Rejects untrusted peers BEFORE reading the first frame byte.
 public final class ProAutopilotIPCBrokerServer: @unchecked Sendable {
     private static let localPeerTokenOption: Int32 = 0x006 // LOCAL_PEERTOKEN on Darwin
+    public static let defaultMaxConcurrentConnections = 16
 
     public let socketURL: URL
+    public let homeDirectory: URL
     public let engine: ProAutopilotExecutionEngine
+    public let maxConcurrentConnections: Int
     private let peerValidator: any ProIPCPeerTrustValidating
     private let acceptQueue = DispatchQueue(label: "com.zone.cleannest.ipc-broker.accept", qos: .userInitiated)
     private let stateLock = NSLock()
     private var listenFD: Int32 = -1
     private var acceptSource: DispatchSourceRead?
     private var rejectedPeerCount: Int = 0
+    private var activeConnectionCount: Int = 0
+    private var rejectedForCapacityCount: Int = 0
 
     public init(
         socketURL: URL = CleanNestDataPaths.autopilotIPCSocket(),
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         engine: ProAutopilotExecutionEngine,
-        peerValidator: any ProIPCPeerTrustValidating = LiveProIPCPeerTrustValidator()
+        peerValidator: any ProIPCPeerTrustValidating = LiveProIPCPeerTrustValidator(),
+        maxConcurrentConnections: Int = defaultMaxConcurrentConnections
     ) {
         self.socketURL = socketURL.standardizedFileURL
+        self.homeDirectory = homeDirectory.standardizedFileURL
         self.engine = engine
         self.peerValidator = peerValidator
+        self.maxConcurrentConnections = max(1, maxConcurrentConnections)
     }
 
     deinit {
@@ -208,6 +217,12 @@ public final class ProAutopilotIPCBrokerServer: @unchecked Sendable {
         stateLock.lock()
         defer { stateLock.unlock() }
         return rejectedPeerCount
+    }
+
+    public var totalRejectedForCapacityCount: Int {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return rejectedForCapacityCount
     }
 
     public func start() throws {
@@ -259,13 +274,13 @@ public final class ProAutopilotIPCBrokerServer: @unchecked Sendable {
             }
         }
 
-        let previousMask = umask(0o177)
+        // Parent directory is already strictly verified and chmod 0700 (current UID only),
+        // so we never mutate process-global umask() inside a multithreaded GUI process.
         let bindRes = withUnsafePointer(to: &addr) { ptr in
             ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
                 Darwin.bind(fd, sockPtr, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
-        umask(previousMask)
         guard bindRes == 0 else {
             let err = errno
             Darwin.close(fd)
@@ -315,28 +330,53 @@ public final class ProAutopilotIPCBrokerServer: @unchecked Sendable {
 
     private func prepareSecureParentDirectory() throws {
         let dir = socketURL.deletingLastPathComponent().standardizedFileURL
-        let fm = FileManager.default
-        // Verify existing ancestors up to dir are not symlinks before creating/chmoding.
-        var st = stat()
-        if dir.path.withCString({ lstat($0, &st) }) == 0 {
-            guard (st.st_mode & S_IFMT) == S_IFDIR, st.st_uid == getuid() else {
+        let normalizedDir = SafePathPolicy.normalizedRealPOSIXPath(dir)
+        let normalizedHome = SafePathPolicy.normalizedRealPOSIXPath(homeDirectory)
+        let currentUID = Darwin.getuid()
+
+        // Walk the full ancestor chain using lstat (no symlink traversal).
+        // When located under homeDirectory, enforce same-UID real directories from homeDirectory
+        // all the way down to the ipc leaf; otherwise enforce no symlinks from `/` and same-UID
+        // on the user-owned parent/leaf directory.
+        let underHome = normalizedDir == normalizedHome || normalizedDir.hasPrefix(normalizedHome + "/")
+        let segments = normalizedDir.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard !segments.isEmpty else {
+            throw ProIPCBrokerServerError.symlinkDirectoryRejected(dir.path)
+        }
+
+        var cursor = ""
+        for (index, segment) in segments.enumerated() {
+            guard !segment.isEmpty, segment != ".", segment != ".." else {
                 throw ProIPCBrokerServerError.symlinkDirectoryRejected(dir.path)
             }
-            _ = chmod(dir.path, 0o700)
-        } else {
-            let parent = dir.deletingLastPathComponent()
-            if parent.path.withCString({ lstat($0, &st) }) == 0 {
+            cursor += "/" + segment
+            let isAtOrBelowHome = underHome && (cursor == normalizedHome || cursor.hasPrefix(normalizedHome + "/"))
+            let isLeaf = index == segments.count - 1
+
+            var st = stat()
+            if cursor.withCString({ Darwin.lstat($0, &st) }) == 0 {
                 guard (st.st_mode & S_IFMT) == S_IFDIR else {
-                    throw ProIPCBrokerServerError.symlinkDirectoryRejected(parent.path)
+                    throw ProIPCBrokerServerError.symlinkDirectoryRejected(cursor)
+                }
+                if isAtOrBelowHome || isLeaf {
+                    guard st.st_uid == currentUID else {
+                        throw ProIPCBrokerServerError.symlinkDirectoryRejected(cursor)
+                    }
+                }
+            } else {
+                let mode: mode_t = isLeaf ? 0o700 : 0o755
+                guard cursor.withCString({ Darwin.mkdir($0, mode) }) == 0 else {
+                    throw ProIPCBrokerServerError.symlinkDirectoryRejected(cursor)
+                }
+                guard cursor.withCString({ Darwin.lstat($0, &st) }) == 0,
+                      (st.st_mode & S_IFMT) == S_IFDIR,
+                      st.st_uid == currentUID else {
+                    throw ProIPCBrokerServerError.symlinkDirectoryRejected(cursor)
                 }
             }
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            guard dir.path.withCString({ lstat($0, &st) }) == 0,
-                  (st.st_mode & S_IFMT) == S_IFDIR else {
-                throw ProIPCBrokerServerError.symlinkDirectoryRejected(dir.path)
-            }
-            _ = chmod(dir.path, 0o700)
         }
+
+        _ = chmod(normalizedDir, 0o700)
     }
 
     private func acceptPendingConnections() {
@@ -377,9 +417,23 @@ public final class ProAutopilotIPCBrokerServer: @unchecked Sendable {
             return
         }
 
+        // Enforce hard ceiling on concurrent trusted connections to prevent fd exhaustion.
+        stateLock.lock()
+        guard activeConnectionCount < maxConcurrentConnections else {
+            rejectedForCapacityCount += 1
+            stateLock.unlock()
+            Darwin.close(clientFD)
+            return
+        }
+        activeConnectionCount += 1
+        stateLock.unlock()
+
         let engine = self.engine
-        Task.detached(priority: .userInitiated) {
-            defer { Darwin.close(clientFD) }
+        Task.detached(priority: .userInitiated) { [weak self] in
+            defer {
+                Darwin.close(clientFD)
+                self?.releaseConnectionSlot()
+            }
             do {
                 let request = try ProAutopilotIPCFraming.readFrame(ProAutopilotIPCRequest.self, from: clientFD)
                 let response = await engine.handle(request)
@@ -395,6 +449,12 @@ public final class ProAutopilotIPCBrokerServer: @unchecked Sendable {
                 }
             }
         }
+    }
+
+    private func releaseConnectionSlot() {
+        stateLock.lock()
+        activeConnectionCount = max(0, activeConnectionCount - 1)
+        stateLock.unlock()
     }
 
     private static func extractPeerIdentity(from fd: Int32) -> ProIPCPeerIdentity? {

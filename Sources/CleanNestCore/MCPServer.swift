@@ -262,7 +262,7 @@ public actor ReadOnlyMCPServer {
                 "protocolVersion": .string(negotiated),
                 "capabilities": .object(["tools": .object(["listChanged": .bool(false)])]),
                 "serverInfo": .object(["name": .string("CleanNest"), "version": .string(CleanNestVersion.current)]),
-                "instructions": .string(Self.instructions)
+                "instructions": .string(effectiveInstructions)
             ])
             return encode(success(id: id, result: result, modern: false))
 
@@ -360,13 +360,19 @@ public actor ReadOnlyMCPServer {
         let requestedLimit = arguments["limit"]?.numberValue.flatMap(Int.init(exactly:))
         switch name {
         case "cleannest.server_status":
+            let proEnabled = proBrokerClient != nil
+            let readOnlyCount = Self.toolNames.count
+            let proCount = proEnabled ? ProAutopilotMCPToolCatalog.toolNames.count : 0
             return .object([
-                "server": .string("CleanNest read-only MCP"),
+                "server": .string(proEnabled ? "CleanNest MCP (17 read-only + 5 tokenized Pro)" : "CleanNest read-only MCP"),
                 "version": .string(CleanNestVersion.current),
                 "build": .string(CleanNestVersion.build),
                 "transport": .string("stdio"),
-                "read_only": .bool(true),
-                "tool_count": .number(Double(Self.toolNames.count)),
+                "read_only": .bool(!proEnabled),
+                "tool_count": .number(Double(readOnlyCount + proCount)),
+                "read_only_tool_count": .number(Double(readOnlyCount)),
+                "pro_tokenized_tool_count": .number(Double(proCount)),
+                "tokenized_pro_bridge_enabled": .bool(proEnabled),
                 "metrics_available": .bool(FileManager.default.fileExists(atPath: metricsURL.path)),
                 "disk_evidence_available": .bool(FileManager.default.fileExists(atPath: evidenceURL.path)),
                 "cleanup_preview_available": .bool(FileManager.default.fileExists(atPath: cleanupURL.path)),
@@ -1140,10 +1146,14 @@ public actor ReadOnlyMCPServer {
             "resultType": .string("complete"),
             "supportedVersions": .array([.string(Self.modernProtocolVersion)]),
             "capabilities": .object(["tools": .object(["listChanged": .bool(false)])]),
-            "instructions": .string(Self.instructions),
+            "instructions": .string(effectiveInstructions),
             "ttlMs": .number(3_600_000),
             "cacheScope": .string("public")
         ])
+    }
+
+    private var effectiveInstructions: String {
+        proBrokerClient != nil ? Self.proEnabledInstructions : Self.instructions
     }
 
     private func toolResult(_ output: JSONValue, modern: Bool) -> JSONValue {
@@ -1527,6 +1537,11 @@ public actor ReadOnlyMCPServer {
 
     public static var instructions: String {
         "CleanNest exposes \(toolDescriptors.count) local read-only tools for Mac health, unified memory sandbox, 7-dimension space-saving advisor, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, container virtual disks & Xcode simulators, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, audit history, ADE prompt-context tax, and local CI workflow waste audit. No tool can delete files, stop processes, change settings, or access file contents."
+    }
+
+    public static var proEnabledInstructions: String {
+        let total = toolDescriptors.count + ProAutopilotMCPToolCatalog.toolDescriptors.count
+        return "CleanNest exposes \(total) local MCP tools: \(toolDescriptors.count) permanently free read-only telemetry and storage inspection tools plus \(ProAutopilotMCPToolCatalog.toolDescriptors.count) tokenized Pro Autopilot tools (cleannest.pro_discover_candidates, cleannest.pro_submit_plan, cleannest.pro_plan_status, cleannest.pro_undo_transaction, cleannest.pro_manage_preferences). Tokenized Pro tools accept zero raw file paths, PIDs, or shell commands and route exclusively over a local signature-verified Unix Domain Socket to CleanNest.app with fail-closed safety gates and native Tier 1 approval."
     }
 
     public static let toolNames: Set<String> = Set(toolDescriptors.map(\.name))

@@ -157,8 +157,10 @@ public final class PendingAgentOptimizationPlanStore: @unchecked Sendable {
 /// and enforces the 5 fail-closed safety gates before any mutation leaves its path.
 public final class ProAutopilotExecutionEngine: @unchecked Sendable {
     public typealias CandidateDiscoveryProvider = @Sendable (_ domains: Set<ProAutopilotDomain>?, _ fresh: Bool) async -> [ProInternalCandidateRecord]
-    public typealias OpenFilesProvider = @Sendable () async -> [String]
+    public typealias OpenFilesProvider = @Sendable () async -> [String]?
     public typealias TrashExecutor = @Sendable (URL) async -> TrashOutcome
+    public typealias DomainTrashExecutor = @Sendable (URL, ProAutopilotDomain) async -> TrashOutcome
+    public typealias GitStatusProvider = @Sendable (URL) async -> ProjectGitWorktreeStatus
     public typealias GentleProcessTerminator = @Sendable (ProProcessBindingIdentity) -> Bool
     public typealias LiveProcessIdentityProbe = @Sendable (Int32) -> ProProcessBindingIdentity?
     public typealias FreeDiskBytesProvider = @Sendable () -> Int64
@@ -180,10 +182,14 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
     public let planStore: PendingAgentOptimizationPlanStore
     public let turboCoordinator: LLMTurboCoordinator
 
+    private let customDarwinUserRoot: URL?
+    private let authorizedWorkspaceRoots: [URL]
+    private let isolatedTrashDirectory: URL?
     private let signingKey: SymmetricKey
     private let discoveryProvider: CandidateDiscoveryProvider
     private let openFilesProvider: OpenFilesProvider
-    private let trashExecutor: TrashExecutor
+    private let domainTrashExecutor: DomainTrashExecutor
+    private let gitStatusProvider: GitStatusProvider
     private let gentleTerminator: GentleProcessTerminator
     private let liveProcessProbe: LiveProcessIdentityProbe
     private let freeDiskBytesProvider: FreeDiskBytesProvider
@@ -191,6 +197,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
     private let lock = NSLock()
     private var tokensByValue: [String: IssuedTokenRecord] = [:]
     private var consumedTokens: Set<String> = []
+    private var inFlightApprovalPlanIDs: Set<String> = []
     private var latestSnapshotID: String?
 
     public init(
@@ -201,39 +208,91 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         deferredQueue: DeferredCleanupQueueService? = nil,
         planStore: PendingAgentOptimizationPlanStore = PendingAgentOptimizationPlanStore(),
         turboCoordinator: LLMTurboCoordinator = LLMTurboCoordinator(),
+        customDarwinUserRoot: URL? = nil,
+        authorizedWorkspaceRoots: [URL] = [],
+        isolatedTrashDirectory: URL? = nil,
         discoveryProvider: CandidateDiscoveryProvider? = nil,
         openFilesProvider: OpenFilesProvider? = nil,
         trashExecutor: TrashExecutor? = nil,
+        domainTrashExecutor: DomainTrashExecutor? = nil,
+        gitStatusProvider: GitStatusProvider? = nil,
         gentleTerminator: GentleProcessTerminator? = nil,
         liveProcessProbe: LiveProcessIdentityProbe? = nil,
         freeDiskBytesProvider: FreeDiskBytesProvider? = nil,
         clock: @escaping ClockProvider = { Date() }
     ) {
         let stdHome = homeDirectory.standardizedFileURL
+        let stdDarwinRoot = customDarwinUserRoot?.standardizedFileURL
+        let stdWorkspaces = authorizedWorkspaceRoots.map(\.standardizedFileURL)
+        let stdIsolatedTrash = isolatedTrashDirectory?.standardizedFileURL
+
         self.homeDirectory = stdHome
         self.ledgerURL = ledgerURL.standardizedFileURL
         self.licenseGate = licenseGate
         self.preferenceStore = preferenceStore
         self.planStore = planStore
         self.turboCoordinator = turboCoordinator
-        self.openFilesProvider = openFilesProvider ?? {
-            await IdleStorageProbe.openPaths() ?? []
+        self.customDarwinUserRoot = stdDarwinRoot
+        self.authorizedWorkspaceRoots = stdWorkspaces
+        self.isolatedTrashDirectory = stdIsolatedTrash
+
+        let resolvedOpenFilesProvider: OpenFilesProvider = openFilesProvider ?? {
+            await IdleStorageProbe.openPaths()
         }
-        self.trashExecutor = trashExecutor ?? { url in
-            let service = TrashService(
-                policy: SafePathPolicy(homeDirectory: stdHome),
-                applicationRecycler: { _ in nil }
-            )
-            if let outcome = await service.trashCleanupTargets([url]).first {
-                return outcome
+        self.openFilesProvider = resolvedOpenFilesProvider
+
+        let resolvedGitStatusProvider: GitStatusProvider = gitStatusProvider ?? { repoRoot in
+            await ProjectArtifactScanner.defaultReadOnlyGitStatusProbe(repoRoot)
+        }
+        self.gitStatusProvider = resolvedGitStatusProvider
+
+        let resolvedDomainTrashExecutor: DomainTrashExecutor
+        if let domainTrashExecutor {
+            resolvedDomainTrashExecutor = domainTrashExecutor
+        } else if let trashExecutor {
+            resolvedDomainTrashExecutor = { url, _ in
+                await trashExecutor(url)
             }
-            return TrashOutcome(source: url, trashedURL: nil, errorDescription: "未能移动目标至废纸篓。")
+        } else {
+            resolvedDomainTrashExecutor = { url, domain in
+                let service = TrashService(
+                    policy: SafePathPolicy(
+                        homeDirectory: stdHome,
+                        optedInWorkspaceRoots: stdWorkspaces
+                    ),
+                    applicationRecycler: { _ in nil },
+                    cleanupActivityProbe: {
+                        guard let openPaths = await resolvedOpenFilesProvider() else {
+                            return AgentWorkspaceOpenFileProbe.Result(
+                                records: [],
+                                succeeded: false,
+                                diagnostic: "lsof_probe_unavailable"
+                            )
+                        }
+                        let records = openPaths.map { AgentWorkspaceOpenFile(processID: 0, commandName: "", path: $0) }
+                        return AgentWorkspaceOpenFileProbe.Result(records: records, succeeded: true, diagnostic: "")
+                    }
+                )
+                return await service.trashProAutopilotTarget(
+                    url,
+                    domain: domain,
+                    customDarwinUserRoot: stdDarwinRoot,
+                    isolatedTrashDirectory: stdIsolatedTrash,
+                    now: clock()
+                )
+            }
         }
+        self.domainTrashExecutor = resolvedDomainTrashExecutor
+
         self.deferredQueue = deferredQueue ?? DeferredCleanupQueueService(
             ledgerURL: ledgerURL,
             homeDirectory: stdHome,
-            openFilesProvider: self.openFilesProvider,
-            trashExecutor: self.trashExecutor
+            customDarwinUserRoot: stdDarwinRoot,
+            authorizedWorkspaceRoots: stdWorkspaces,
+            isolatedTrashDirectory: stdIsolatedTrash,
+            openFilesProvider: resolvedOpenFilesProvider,
+            domainTrashExecutor: resolvedDomainTrashExecutor,
+            gitStatusProvider: resolvedGitStatusProvider
         )
         self.gentleTerminator = gentleTerminator ?? { identity in
             // Strictly SIGTERM only (`allowForceKill == false`).
@@ -249,13 +308,36 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         self.clock = clock
         self.signingKey = Self.generateRandomSigningKey()
         self.discoveryProvider = discoveryProvider ?? { domains, _ in
-            await Self.defaultDiscoverCandidates(homeDirectory: stdHome, domains: domains)
+            await Self.defaultDiscoverCandidates(
+                homeDirectory: stdHome,
+                customDarwinUserRoot: stdDarwinRoot,
+                authorizedWorkspaceRoots: stdWorkspaces,
+                domains: domains,
+                openFilesProvider: resolvedOpenFilesProvider
+            )
         }
     }
 
     // MARK: - IPC Request Dispatch
 
     public func handle(_ request: ProAutopilotIPCRequest) async -> ProAutopilotIPCResponse {
+        // Defense-in-depth broker-side schema verification independent of MCP client validation.
+        guard let descriptor = ProAutopilotMCPToolCatalog.descriptor(named: request.method) else {
+            return .failure(code: "unknown_method", message: "Unsupported Pro IPC method")
+        }
+        if !ProAutopilotMCPToolCatalog.accepts(request.arguments, for: descriptor) {
+            if request.method == "cleannest.pro_manage_preferences",
+               Set(descriptor.properties.keys).isSuperset(of: request.arguments.keys),
+               let action = request.arguments["action"]?.stringValue,
+               !["list", "add_protect_shield", "raise_retention_days"].contains(action) {
+                return .failure(
+                    code: "non_monotonic_forbidden",
+                    message: "MCP preference management is strictly monotonic (add/tighten only)"
+                )
+            }
+            return .failure(code: "invalid_arguments", message: "Invalid tool arguments rejected by broker schema guard")
+        }
+
         switch request.method {
         case "cleannest.pro_discover_candidates":
             return await handleDiscoverCandidates(request.arguments)
@@ -391,7 +473,6 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         let now = clock()
         let ledger = preferenceStore.load(mergingEvolutionMemory: true)
         let openPaths = await openFilesProvider()
-        let normalizedOpen = openPaths.map { CleanNestPath.fastNormalized($0) }
         let planID = "plan_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))"
         let transactionID = "tx_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))"
 
@@ -449,8 +530,33 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 continue
             }
 
-            // Gate 4: Live identity verification (st_dev/st_ino/mtime_ns or process 5-tuple)
-            if let expectedFileID = candidate.fileIdentity, let path = candidate.targetPath {
+            // Gate 4: Live identity verification (mandatory non-nil st_dev/st_ino/mtime_ns for file targets,
+            // or process 5-tuple for process targets — strictly fail-closed).
+            let isProcessDomain = candidate.domain == .orphanProcessTree || candidate.domain == .backgroundAppTurbo
+            if isProcessDomain {
+                guard let expectedProc = candidate.processIdentity,
+                      let liveProc = liveProcessProbe(expectedProc.pid),
+                      liveProc == expectedProc else {
+                    outcomes.append(ProActionExecutionOutcome(
+                        candidateToken: action.candidateToken,
+                        domain: candidate.domain,
+                        displayName: candidate.displayName,
+                        status: .rejectedStaleIdentity,
+                        detail: "Process 5-tuple missing or changed since discovery (staleIdentity fail-closed)"
+                    ))
+                    continue
+                }
+            } else {
+                guard let expectedFileID = candidate.fileIdentity, let path = candidate.targetPath else {
+                    outcomes.append(ProActionExecutionOutcome(
+                        candidateToken: action.candidateToken,
+                        domain: candidate.domain,
+                        displayName: candidate.displayName,
+                        status: .rejectedStaleIdentity,
+                        detail: "File target missing required fileIdentity binding (fail-closed)"
+                    ))
+                    continue
+                }
                 let url = URL(fileURLWithPath: path).standardizedFileURL
                 guard let liveID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false),
                       liveID.deviceID == expectedFileID.deviceID,
@@ -467,18 +573,22 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                     continue
                 }
             }
-            if let expectedProc = candidate.processIdentity {
-                guard let liveProc = liveProcessProbe(expectedProc.pid),
-                      liveProc == expectedProc else {
-                    outcomes.append(ProActionExecutionOutcome(
-                        candidateToken: action.candidateToken,
-                        domain: candidate.domain,
-                        displayName: candidate.displayName,
-                        status: .rejectedStaleIdentity,
-                        detail: "Process 5-tuple changed since discovery (staleIdentity fail-closed)"
-                    ))
-                    continue
-                }
+
+            // Gate 4b: Live Git dirty preflight for staleWorktree / Git-repo project artifacts.
+            if let path = candidate.targetPath,
+               let gitBlock = await checkGitPreflightBlock(
+                targetPath: path,
+                domain: candidate.domain,
+                associatedProject: candidate.associatedProject
+               ) {
+                outcomes.append(ProActionExecutionOutcome(
+                    candidateToken: action.candidateToken,
+                    domain: candidate.domain,
+                    displayName: candidate.displayName,
+                    status: gitBlock.status,
+                    detail: gitBlock.detail
+                ))
+                continue
             }
 
             // Route Tier 1 OR un-authorized Tier 0 to native GUI confirmation card.
@@ -527,24 +637,34 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 continue
             }
 
-            guard let targetPath = candidate.targetPath else {
+            guard let targetPath = candidate.targetPath, let identity = candidate.fileIdentity else {
                 outcomes.append(ProActionExecutionOutcome(
                     candidateToken: action.candidateToken,
                     domain: candidate.domain,
                     displayName: candidate.displayName,
-                    status: .failed,
-                    detail: "Candidate missing target path binding"
+                    status: .rejectedStaleIdentity,
+                    detail: "Candidate missing target path or file identity binding"
                 ))
                 continue
             }
 
-            let normTarget = CleanNestPath.fastNormalized(targetPath)
-            let isLockedByOpenFiles = normalizedOpen.contains { openPath in
-                openPath == normTarget || openPath.hasPrefix(normTarget + "/")
-            } || !candidate.activeLocks.isEmpty
+            // Fail-closed: if lsof open-file probe failed/timed out, never allow any file cleanup.
+            guard let liveOpenPaths = openPaths else {
+                outcomes.append(ProActionExecutionOutcome(
+                    candidateToken: action.candidateToken,
+                    domain: candidate.domain,
+                    displayName: candidate.displayName,
+                    status: .skippedProbeUnavailable,
+                    detail: "lsof_probe_unavailable: unable to verify open file locks (fail-closed)"
+                ))
+                continue
+            }
+
+            let isLockedByOpenFiles = IdleStorageProbe.containsOpenFile(liveOpenPaths, matchingPath: targetPath)
+                || !candidate.activeLocks.isEmpty
 
             if isLockedByOpenFiles {
-                if action.executionMode == .deferUntilUnlocked, let identity = candidate.fileIdentity {
+                if action.executionMode == .deferUntilUnlocked {
                     let blocker = candidate.activeLocks.first
                     let deferred = DeferredCleanupQueueItem(
                         transactionID: transactionID,
@@ -603,14 +723,15 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 url: targetURL,
                 kind: .developer,
                 allocatedBytes: candidate.estimatedBytes,
-                modifiedAt: candidate.fileIdentity.map { Date(timeIntervalSince1970: TimeInterval($0.modificationSeconds)) },
+                modifiedAt: Date(timeIntervalSince1970: TimeInterval(identity.modificationSeconds)),
                 isRecommended: true,
                 detail: action.rationale
             )
             executedCleanupCandidates.append((cleanupCandidate, candidate, action.candidateToken))
         }
 
-        let trashDir = homeDirectory.appendingPathComponent(".Trash", isDirectory: true).standardizedFileURL
+        let trashDir = (isolatedTrashDirectory ?? homeDirectory.appendingPathComponent(".Trash", isDirectory: true))
+            .standardizedFileURL
         var initialLedgerRecord: CleanupExecutionRecord?
         if !executedCleanupCandidates.isEmpty {
             let record = CleanupExecutionRecord(
@@ -625,7 +746,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
 
         var executedTrashOutcomes: [TrashOutcome] = []
         for (cleanupCandidate, candidate, token) in executedCleanupCandidates {
-            let trashOutcome = await trashExecutor(cleanupCandidate.url)
+            let trashOutcome = await domainTrashExecutor(cleanupCandidate.url, candidate.domain)
             executedTrashOutcomes.append(trashOutcome)
             if trashOutcome.succeeded {
                 trashedAllocatedBytes += candidate.estimatedBytes
@@ -708,13 +829,17 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 return .success(Self.encodePlanResponse(plan, deferredQueue: deferredQueue))
             }
             let ledgerResult = CleanupLedgerTransactions.shared.transact(.read, at: ledgerURL)
-            if let record = ledgerResult.snapshot.records.first(where: { $0.id == txID }) {
+            let matchedRecords = ledgerResult.snapshot.records.filter {
+                $0.id == txID || $0.id.hasPrefix(txID + "_")
+            }
+            if !matchedRecords.isEmpty {
+                let allItems = matchedRecords.flatMap(\.items)
                 return .success(.object([
-                    "transaction_id": .string(record.id),
+                    "transaction_id": .string(txID),
                     "status": .string("recorded"),
-                    "item_count": .number(Double(record.items.count)),
-                    "restored_count": .number(Double(record.items.filter { $0.status == .restored }.count)),
-                    "trashed_allocated_bytes": .number(Double(record.items.reduce(0) { $0 + $1.candidateAllocatedBytes }))
+                    "item_count": .number(Double(allItems.count)),
+                    "restored_count": .number(Double(allItems.filter { $0.status == .restored }.count)),
+                    "trashed_allocated_bytes": .number(Double(allItems.reduce(0) { $0 + $1.candidateAllocatedBytes }))
                 ]))
             }
             return .failure(code: "transaction_not_found", message: "No transaction found for transaction_id")
@@ -761,37 +886,50 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         }
 
         let readResult = CleanupLedgerTransactions.shared.transact(.read, at: ledgerURL)
-        guard var record = readResult.snapshot.records.first(where: { $0.id == txID }) else {
+        let matchingRecords = readResult.snapshot.records.filter {
+            $0.id == txID || $0.id.hasPrefix(txID + "_")
+        }
+        guard !matchingRecords.isEmpty else {
             return .failure(code: "transaction_not_found", message: "Transaction not found in local execution ledger")
         }
-        let priorRecord = record
-        let restoreService = CleanupRestoreService(homeDirectory: homeDirectory)
+        let restoreService = CleanupRestoreService(
+            homeDirectory: homeDirectory,
+            trashDirectory: isolatedTrashDirectory,
+            optedInWorkspaceRoots: authorizedWorkspaceRoots,
+            customDarwinUserRoot: customDarwinUserRoot
+        )
         let now = clock()
 
         var restoredCount = 0
         var failedCount = 0
         var resultsJSON: [JSONValue] = []
 
-        for item in record.items {
-            if let requestedItemIDs, !requestedItemIDs.contains(item.id) {
-                continue
+        for priorRecord in matchingRecords {
+            var record = priorRecord
+            var recordTouched = false
+            for item in record.items {
+                if let requestedItemIDs, !requestedItemIDs.contains(item.id) {
+                    continue
+                }
+                recordTouched = true
+                let updated = restoreService.restore(item, now: now)
+                record = record.updatingItem(updated)
+                if updated.status == .restored {
+                    restoredCount += 1
+                } else {
+                    failedCount += 1
+                }
+                resultsJSON.append(.object([
+                    "item_id": .string(updated.id),
+                    "name": .string(updated.name),
+                    "status": .string(updated.status.rawValue),
+                    "error": updated.errorDescription.map(JSONValue.string) ?? .null
+                ]))
             }
-            let updated = restoreService.restore(item, now: now)
-            record = record.updatingItem(updated)
-            if updated.status == .restored {
-                restoredCount += 1
-            } else {
-                failedCount += 1
+            if recordTouched {
+                _ = CleanupLedgerTransactions.shared.transact(.update(record, replacing: priorRecord), at: ledgerURL)
             }
-            resultsJSON.append(.object([
-                "item_id": .string(updated.id),
-                "name": .string(updated.name),
-                "status": .string(updated.status.rawValue),
-                "error": updated.errorDescription.map(JSONValue.string) ?? .null
-            ]))
         }
-
-        _ = CleanupLedgerTransactions.shared.transact(.update(record, replacing: priorRecord), at: ledgerURL)
 
         return .success(.object([
             "transaction_id": .string(txID),
@@ -871,13 +1009,23 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         excludedItemIDs: Set<String> = []
     ) async throws -> PendingAgentOptimizationPlan {
         _ = try licenseGate.requireProLicense()
+
+        // Guard against concurrent re-entry and terminal-state replay.
+        guard acquireApprovalSlot(planID: planID) else {
+            throw ProAutopilotIPCError.protocolViolation("Plan \(planID) approval is already in flight")
+        }
+        defer { releaseApprovalSlot(planID: planID) }
+
         guard var plan = planStore.plan(id: planID) else {
             throw ProAutopilotIPCError.protocolViolation("Plan not found: \(planID)")
         }
+        guard plan.status == .pendingUserConfirmation else {
+            throw ProAutopilotIPCError.protocolViolation("Plan \(planID) is not pending confirmation (status=\(plan.status.rawValue))")
+        }
+
         let now = clock()
         let ledger = preferenceStore.load(mergingEvolutionMemory: true)
         let openPaths = await openFilesProvider()
-        let normalizedOpen = openPaths.map { CleanNestPath.fastNormalized($0) }
         let txID = plan.transactionID ?? "tx_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))"
         let freeBefore = freeDiskBytesProvider()
 
@@ -902,58 +1050,123 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                     domain: item.domain,
                     displayName: item.displayName,
                     status: .rejectedProtected,
-                    detail: "Protected by preference shield"
+                    detail: "Protected by path preference shield"
                 ))
                 continue
             }
-            guard let targetPath = item.targetPath else { continue }
-            let url = URL(fileURLWithPath: targetPath).standardizedFileURL
-            if let dev = item.expectedDeviceID, let ino = item.expectedInode,
-               let sec = item.expectedMtimeSeconds, let nsec = item.expectedMtimeNanoseconds {
-                guard let liveID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false),
-                      liveID.deviceID == dev, liveID.fileID == ino,
-                      liveID.modificationSeconds == sec, liveID.modificationNanoseconds == nsec else {
-                    newOutcomes.append(ProActionExecutionOutcome(
-                        candidateToken: item.candidateToken,
-                        domain: item.domain,
-                        displayName: item.displayName,
-                        status: .rejectedStaleIdentity,
-                        detail: "File identity changed before approval"
-                    ))
-                    continue
-                }
-            }
-            let normTarget = CleanNestPath.fastNormalized(targetPath)
-            let isLocked = normalizedOpen.contains { $0 == normTarget || $0.hasPrefix(normTarget + "/") }
-            if isLocked && item.executionMode == .deferUntilUnlocked,
-               let dev = item.expectedDeviceID, let ino = item.expectedInode,
-               let sec = item.expectedMtimeSeconds, let nsec = item.expectedMtimeNanoseconds {
-                let deferred = DeferredCleanupQueueItem(
-                    transactionID: txID,
-                    planID: plan.id,
+            if let family = item.modelFamilyKey, ledger.isModelFamilyProtected(family) {
+                newOutcomes.append(ProActionExecutionOutcome(
+                    candidateToken: item.candidateToken,
                     domain: item.domain,
-                    path: targetPath,
                     displayName: item.displayName,
-                    allocatedBytes: item.estimatedBytes,
-                    expectedDeviceID: dev,
-                    expectedInode: ino,
-                    expectedMtimeSeconds: sec,
-                    expectedMtimeNanoseconds: nsec,
-                    blockingProcessName: item.activeLocks.first?.processName,
-                    blockingPID: item.activeLocks.first?.processID,
-                    blockingBundleIdentifier: item.activeLocks.first?.bundleIdentifier,
-                    createdAt: now
-                )
-                if (try? deferredQueue.enqueue(deferred)) != nil {
-                    plan.deferredItemIDs.append(deferred.id)
+                    status: .rejectedProtected,
+                    detail: "Protected by model family preference shield"
+                ))
+                continue
+            }
+            guard let targetPath = item.targetPath else {
+                newOutcomes.append(ProActionExecutionOutcome(
+                    candidateToken: item.candidateToken,
+                    domain: item.domain,
+                    displayName: item.displayName,
+                    status: .rejectedStaleIdentity,
+                    detail: "Missing target path binding (fail-closed)"
+                ))
+                continue
+            }
+            let url = URL(fileURLWithPath: targetPath).standardizedFileURL
+            // Gate 4: File targets must carry full st_dev/st_ino/mtime identity — never skip when nil.
+            guard let dev = item.expectedDeviceID,
+                  let ino = item.expectedInode,
+                  let sec = item.expectedMtimeSeconds,
+                  let nsec = item.expectedMtimeNanoseconds,
+                  let liveID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false),
+                  liveID.deviceID == dev, liveID.fileID == ino,
+                  liveID.modificationSeconds == sec, liveID.modificationNanoseconds == nsec else {
+                newOutcomes.append(ProActionExecutionOutcome(
+                    candidateToken: item.candidateToken,
+                    domain: item.domain,
+                    displayName: item.displayName,
+                    status: .rejectedStaleIdentity,
+                    detail: "File identity missing or changed before approval (fail-closed)"
+                ))
+                continue
+            }
+
+            // Gate 4b: Live Git dirty preflight before approval execution.
+            if let gitBlock = await checkGitPreflightBlock(
+                targetPath: targetPath,
+                domain: item.domain,
+                associatedProject: nil
+            ) {
+                newOutcomes.append(ProActionExecutionOutcome(
+                    candidateToken: item.candidateToken,
+                    domain: item.domain,
+                    displayName: item.displayName,
+                    status: gitBlock.status,
+                    detail: gitBlock.detail
+                ))
+                continue
+            }
+
+            // Gate 5: Fail-closed if lsof open-file probe is unavailable.
+            guard let liveOpenPaths = openPaths else {
+                newOutcomes.append(ProActionExecutionOutcome(
+                    candidateToken: item.candidateToken,
+                    domain: item.domain,
+                    displayName: item.displayName,
+                    status: .skippedProbeUnavailable,
+                    detail: "lsof_probe_unavailable: unable to verify open file locks during approval (fail-closed)"
+                ))
+                continue
+            }
+
+            let isLocked = IdleStorageProbe.containsOpenFile(liveOpenPaths, matchingPath: targetPath)
+            if isLocked {
+                if item.executionMode == .deferUntilUnlocked {
+                    let deferred = DeferredCleanupQueueItem(
+                        transactionID: txID,
+                        planID: plan.id,
+                        domain: item.domain,
+                        path: targetPath,
+                        displayName: item.displayName,
+                        allocatedBytes: item.estimatedBytes,
+                        expectedDeviceID: dev,
+                        expectedInode: ino,
+                        expectedMtimeSeconds: sec,
+                        expectedMtimeNanoseconds: nsec,
+                        blockingProcessName: item.activeLocks.first?.processName,
+                        blockingPID: item.activeLocks.first?.processID,
+                        blockingBundleIdentifier: item.activeLocks.first?.bundleIdentifier,
+                        createdAt: now
+                    )
+                    if (try? deferredQueue.enqueue(deferred)) != nil {
+                        plan.deferredItemIDs.append(deferred.id)
+                        newOutcomes.append(ProActionExecutionOutcome(
+                            candidateToken: item.candidateToken,
+                            domain: item.domain,
+                            displayName: item.displayName,
+                            status: .queuedUntilExit,
+                            bytesAffected: item.estimatedBytes,
+                            deferredItemID: deferred.id,
+                            detail: "Queued for exit-triggered cleanup after approval"
+                        ))
+                    } else {
+                        newOutcomes.append(ProActionExecutionOutcome(
+                            candidateToken: item.candidateToken,
+                            domain: item.domain,
+                            displayName: item.displayName,
+                            status: .failed,
+                            detail: "Failed to persist deferred cleanup queue item"
+                        ))
+                    }
+                } else {
                     newOutcomes.append(ProActionExecutionOutcome(
                         candidateToken: item.candidateToken,
                         domain: item.domain,
                         displayName: item.displayName,
-                        status: .queuedUntilExit,
-                        bytesAffected: item.estimatedBytes,
-                        deferredItemID: deferred.id,
-                        detail: "Queued for exit-triggered cleanup after approval"
+                        status: .skippedLocked,
+                        detail: "Target is still locked by an open file handle at approval time; skipped safely"
                     ))
                 }
                 continue
@@ -965,18 +1178,25 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 url: url,
                 kind: .developer,
                 allocatedBytes: item.estimatedBytes,
-                modifiedAt: item.expectedMtimeSeconds.map { Date(timeIntervalSince1970: TimeInterval($0)) },
+                modifiedAt: Date(timeIntervalSince1970: TimeInterval(sec)),
                 isRecommended: false,
                 detail: item.rationale
             )
             approvedCandidates.append((candidate, item))
         }
 
-        let trashDir = homeDirectory.appendingPathComponent(".Trash", isDirectory: true).standardizedFileURL
+        let trashDir = (isolatedTrashDirectory ?? homeDirectory.appendingPathComponent(".Trash", isDirectory: true))
+            .standardizedFileURL
         var initialRecord: CleanupExecutionRecord?
         if !approvedCandidates.isEmpty {
+            let existingIDs = Set(
+                CleanupLedgerTransactions.shared.transact(.read, at: ledgerURL).snapshot.records.map(\.id)
+            )
+            let ledgerRecordID = existingIDs.contains(txID)
+                ? "\(txID)_gui_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(6))"
+                : txID
             let record = CleanupExecutionRecord(
-                id: txID,
+                id: ledgerRecordID,
                 candidates: approvedCandidates.map(\.0),
                 freeBytesBefore: freeBefore,
                 now: now
@@ -987,7 +1207,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
 
         var approvedTrashOutcomes: [TrashOutcome] = []
         for (candidate, item) in approvedCandidates {
-            let outcome = await trashExecutor(candidate.url)
+            let outcome = await domainTrashExecutor(candidate.url, item.domain)
             approvedTrashOutcomes.append(outcome)
             if outcome.succeeded {
                 trashedBytes += item.estimatedBytes
@@ -1034,7 +1254,8 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         return plan
     }
 
-    /// Rejects a single item from a pending plan and permanently records a shield for it in the shared ledger.
+    /// Rejects a single item from a pending plan and permanently records a shield for it in the shared ledger,
+    /// removing the protected item from `plan.items` and transitioning empty plans to `.rejected`.
     @discardableResult
     public func rejectAndProtectItem(planID: String, itemID: String) throws -> ProPreferenceLedger {
         guard var plan = planStore.plan(id: planID),
@@ -1049,9 +1270,72 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 ledger.addModelFamilyShield(family)
             }
         }
+        plan.items.removeAll { $0.id == itemID }
+        plan.executedOutcomes.removeAll {
+            $0.candidateToken == item.candidateToken && $0.status == .pendingUserConfirmation
+        }
+        plan.executedOutcomes.append(ProActionExecutionOutcome(
+            candidateToken: item.candidateToken,
+            domain: item.domain,
+            displayName: item.displayName,
+            status: .rejectedProtected,
+            detail: "Rejected and permanently added to the local protection shield ledger"
+        ))
+        if plan.items.isEmpty {
+            plan.status = .rejected
+        }
         plan.updatedAt = clock()
         planStore.upsert(plan)
         return updatedLedger
+    }
+
+    private func checkGitPreflightBlock(
+        targetPath: String,
+        domain: ProAutopilotDomain,
+        associatedProject: String?
+    ) async -> (status: ProActionExecutionStatus, detail: String)? {
+        let targetURL = URL(fileURLWithPath: targetPath).standardizedFileURL
+        let parentDir = targetURL.deletingLastPathComponent()
+        let requiresGitCheck = domain == .staleWorktree || associatedProject != nil
+        guard requiresGitCheck else { return nil }
+
+        let boundRoot: URL = {
+            if let matchedWorkspace = authorizedWorkspaceRoots.first(where: {
+                let canon = $0.resolvingSymlinksInPath().standardizedFileURL.path
+                let resolvedParent = parentDir.resolvingSymlinksInPath().standardizedFileURL.path
+                return resolvedParent == canon || resolvedParent.hasPrefix(canon + "/")
+            }) {
+                return matchedWorkspace
+            }
+            return homeDirectory
+        }()
+
+        let gitInfo = ProjectArtifactScanner.locateGitRepository(for: parentDir, boundedBy: boundRoot)
+        guard let repoRoot = gitInfo.repoRoot else {
+            if domain == .staleWorktree {
+                return (
+                    .skippedProbeUnavailable,
+                    "git_probe_unavailable: unable to locate Git repository root for stale worktree target (fail-closed)"
+                )
+            }
+            return nil
+        }
+
+        let liveStatus = await gitStatusProvider(repoRoot)
+        switch liveStatus {
+        case .clean:
+            return nil
+        case .dirty:
+            return (
+                .rejectedProtected,
+                "git_worktree_dirty: target Git worktree has uncommitted changes (fail-closed)"
+            )
+        case .unavailable, .notGitRepository:
+            return (
+                .skippedProbeUnavailable,
+                "git_probe_unavailable: unable to verify Git worktree status (fail-closed)"
+            )
+        }
     }
 
     public func rejectPlan(planID: String) {
@@ -1081,6 +1365,18 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         let mac = HMAC<SHA256>.authenticationCode(for: Data(payload.utf8), using: signingKey)
         let hex24 = mac.prefix(12).map { String(format: "%02x", $0) }.joined()
         return "cand_\(candidate.domain.rawValue)_\(hex24)"
+    }
+
+    private func acquireApprovalSlot(planID: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return inFlightApprovalPlanIDs.insert(planID).inserted
+    }
+
+    private func releaseApprovalSlot(planID: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        inFlightApprovalPlanIDs.remove(planID)
     }
 
     private func storeIssuedTokens(_ records: [IssuedTokenRecord], snapshotID: String, now: Date) {
@@ -1124,19 +1420,33 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
 
     private static func defaultDiscoverCandidates(
         homeDirectory: URL,
-        domains: Set<ProAutopilotDomain>?
+        customDarwinUserRoot: URL? = nil,
+        authorizedWorkspaceRoots: [URL] = [],
+        domains: Set<ProAutopilotDomain>? = nil,
+        openFilesProvider: OpenFilesProvider = { await IdleStorageProbe.openPaths() }
     ) async -> [ProInternalCandidateRecord] {
         var results: [ProInternalCandidateRecord] = []
         let wants: (ProAutopilotDomain) -> Bool = { domain in
             domains == nil || domains!.contains(domain)
         }
-        let openPaths = await IdleStorageProbe.openPaths() ?? []
+        let openPaths = await openFilesProvider()
+        let activeLocksForPath: (String) -> [ProCandidateActiveLock] = { path in
+            guard let live = openPaths else {
+                return [ProCandidateActiveLock(processName: "lsof_probe_unavailable", openHandleCount: 1)]
+            }
+            if IdleStorageProbe.containsOpenFile(live, matchingPath: path) {
+                return [ProCandidateActiveLock(processName: "open_file_handle", openHandleCount: 1)]
+            }
+            return []
+        }
 
         if wants(.regenerableCache) {
             let candidates = await CleanupScanner(homeDirectory: homeDirectory).scan(includeApplicationCaches: false)
             for item in candidates where item.isRecommended && item.allocatedBytes > 0 {
                 let path = item.url.standardizedFileURL.path
-                let fileID = try? CleanupExecutionIdentity.capture(at: item.url, allowSymbolicLink: false)
+                guard let fileID = try? CleanupExecutionIdentity.capture(at: item.url, allowSymbolicLink: false) else {
+                    continue
+                }
                 let idle = item.modifiedAt.map { max(0, Int(Date().timeIntervalSince($0) / 86_400)) }
                 results.append(ProInternalCandidateRecord(
                     domain: .regenerableCache,
@@ -1144,6 +1454,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                     displayLocation: redactPath(path, homeDirectory: homeDirectory),
                     targetPath: path,
                     estimatedBytes: item.allocatedBytes,
+                    activeLocks: activeLocksForPath(path),
                     idleDays: idle,
                     rebuildCost: "可自动重建",
                     fileIdentity: fileID
@@ -1151,40 +1462,72 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
             }
         }
 
-        if wants(.codeSignClone) {
+        if wants(.codeSignClone) || wants(.orphanedAppSupport) {
             let traps = HiddenSpaceTrapScanner(
-                configuration: HiddenSpaceTrapScanner.Configuration(homeDirectory: homeDirectory)
-            ).scan(openFilePaths: openPaths)
-            for group in traps.codeSignCloneGroups {
-                for path in group.staleClonePaths {
-                    let url = URL(fileURLWithPath: path)
-                    let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false)
-                    results.append(ProInternalCandidateRecord(
-                        domain: .codeSignClone,
-                        displayName: "\(group.appDisplayName) 临时签名克隆副本",
-                        displayLocation: redactPath(path, homeDirectory: homeDirectory),
-                        targetPath: path,
-                        estimatedBytes: max(1, group.reclaimableBytes / Int64(max(1, group.staleCloneCount))),
-                        rebuildCost: "macOS 按需重建",
-                        fileIdentity: fileID
-                    ))
+                configuration: HiddenSpaceTrapScanner.Configuration(
+                    homeDirectory: homeDirectory,
+                    customDarwinUserRoot: customDarwinUserRoot
+                )
+            ).scan(
+                openFilePaths: openPaths,
+                openFileProbeFailed: openPaths == nil
+            )
+            if wants(.codeSignClone) {
+                for group in traps.codeSignCloneGroups {
+                    for path in group.staleClonePaths {
+                        let url = URL(fileURLWithPath: path)
+                        guard let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
+                            continue
+                        }
+                        results.append(ProInternalCandidateRecord(
+                            domain: .codeSignClone,
+                            displayName: "\(group.appDisplayName) 临时签名克隆副本",
+                            displayLocation: redactPath(path, homeDirectory: homeDirectory),
+                            targetPath: path,
+                            estimatedBytes: max(1, group.reclaimableBytes / Int64(max(1, group.staleCloneCount))),
+                            rebuildCost: "macOS 按需重建",
+                            fileIdentity: fileID
+                        ))
+                    }
+                    for locked in group.activeLockedClones {
+                        let url = URL(fileURLWithPath: locked.path)
+                        guard let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
+                            continue
+                        }
+                        results.append(ProInternalCandidateRecord(
+                            domain: .codeSignClone,
+                            displayName: "\(group.appDisplayName) 占用中临时克隆副本",
+                            displayLocation: redactPath(locked.path, homeDirectory: homeDirectory),
+                            targetPath: locked.path,
+                            estimatedBytes: locked.allocatedBytes,
+                            activeLocks: [ProCandidateActiveLock(
+                                processName: locked.processName ?? group.appDisplayName,
+                                processID: locked.processID,
+                                bundleIdentifier: group.bundleIdentifier,
+                                openHandleCount: locked.openHandleCount
+                            )],
+                            rebuildCost: "目标退出后可自动移入废纸篓",
+                            fileIdentity: fileID
+                        ))
+                    }
                 }
-                for locked in group.activeLockedClones {
-                    let url = URL(fileURLWithPath: locked.path)
-                    let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false)
+            }
+            if wants(.orphanedAppSupport) {
+                for item in traps.orphanedAppSupportItems where item.allocatedBytes > 0 {
+                    let url = URL(fileURLWithPath: item.directoryPath).standardizedFileURL
+                    guard let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
+                        continue
+                    }
+                    let idle = item.lastModifiedAt.map { max(0, Int(Date().timeIntervalSince($0) / 86_400)) }
                     results.append(ProInternalCandidateRecord(
-                        domain: .codeSignClone,
-                        displayName: "\(group.appDisplayName) 占用中临时克隆副本",
-                        displayLocation: redactPath(locked.path, homeDirectory: homeDirectory),
-                        targetPath: locked.path,
-                        estimatedBytes: locked.allocatedBytes,
-                        activeLocks: [ProCandidateActiveLock(
-                            processName: locked.processName ?? group.appDisplayName,
-                            processID: locked.processID,
-                            bundleIdentifier: group.bundleIdentifier,
-                            openHandleCount: locked.openHandleCount
-                        )],
-                        rebuildCost: "目标退出后可自动移入废纸篓",
+                        domain: .orphanedAppSupport,
+                        displayName: item.displayName,
+                        displayLocation: redactPath(url.path, homeDirectory: homeDirectory),
+                        targetPath: url.path,
+                        estimatedBytes: item.allocatedBytes,
+                        activeLocks: activeLocksForPath(url.path),
+                        idleDays: idle,
+                        rebuildCost: "已卸载应用残留数据，重装后可重建",
                         fileIdentity: fileID
                     ))
                 }
@@ -1196,20 +1539,24 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
             let ledger = LocalModelStorageInspector().inspect(
                 homeDirectory: homeDirectory,
                 runtimeSnapshot: runtime,
-                openFilePaths: openPaths
+                openFilePaths: openPaths ?? []
             )
             if wants(.dormantModelWeight) {
                 for entry in ledger.entries where !entry.isLocked && entry.exclusiveBytes >= 200_000_000 {
                     guard let loc = entry.locationPath else { continue }
-                    let fileID = try? CleanupExecutionIdentity.capture(at: URL(fileURLWithPath: loc), allowSymbolicLink: false)
+                    let url = URL(fileURLWithPath: loc).standardizedFileURL
+                    guard let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
+                        continue
+                    }
                     let idle = entry.modifiedAt.map { max(0, Int(Date().timeIntervalSince($0) / 86_400)) }
                     results.append(ProInternalCandidateRecord(
                         domain: .dormantModelWeight,
                         displayName: entry.displayName,
                         displayLocation: entry.displayLocation,
-                        targetPath: loc,
+                        targetPath: url.path,
                         modelFamilyKey: entry.familyKey,
                         estimatedBytes: entry.exclusiveBytes,
+                        activeLocks: activeLocksForPath(url.path),
                         idleDays: idle,
                         associatedModel: entry.displayName,
                         rebuildCost: "需重新下载大模型权重",
@@ -1220,15 +1567,166 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
             if wants(.deadMLXKVCache), let review = ledger.cacheReview {
                 let kvRoot = homeDirectory.appendingPathComponent(".mlx-serve", isDirectory: true)
                 for item in review.retiredKVDirectories where item.allocatedBytes > 0 {
-                    let fullURL = kvRoot.appendingPathComponent(item.displayLocation)
-                    let fileID = try? CleanupExecutionIdentity.capture(at: fullURL, allowSymbolicLink: false)
+                    let fullURL = kvRoot.appendingPathComponent(item.displayLocation).standardizedFileURL
+                    guard let fileID = try? CleanupExecutionIdentity.capture(at: fullURL, allowSymbolicLink: false) else {
+                        continue
+                    }
                     results.append(ProInternalCandidateRecord(
                         domain: .deadMLXKVCache,
-                        displayName: item.displayLocation,
+                        displayName: fullURL.lastPathComponent,
                         displayLocation: "~/.mlx-serve/\(item.displayLocation)",
                         targetPath: fullURL.path,
                         estimatedBytes: item.allocatedBytes,
+                        activeLocks: activeLocksForPath(fullURL.path),
                         rebuildCost: "推理时自动重建 KV 缓存",
+                        fileIdentity: fileID
+                    ))
+                }
+            }
+            if wants(.orphanModelBlob) {
+                for blob in ledger.orphanBlobs where blob.isPartialDownload && blob.allocatedBytes > 0 {
+                    guard let rawPath = blob.filePath else { continue }
+                    let url = URL(fileURLWithPath: rawPath).standardizedFileURL
+                    guard let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
+                        continue
+                    }
+                    let idle = blob.modifiedAt.map { max(0, Int(Date().timeIntervalSince($0) / 86_400)) }
+                    results.append(ProInternalCandidateRecord(
+                        domain: .orphanModelBlob,
+                        displayName: blob.fileName,
+                        displayLocation: blob.displayLocation,
+                        targetPath: url.path,
+                        estimatedBytes: blob.allocatedBytes,
+                        activeLocks: activeLocksForPath(url.path),
+                        idleDays: idle,
+                        rebuildCost: "中断下载分片，拉取时自动续传",
+                        fileIdentity: fileID
+                    ))
+                }
+                if let review = ledger.cacheReview {
+                    for hubItem in review.orphanedHubBlobs where hubItem.allocatedBytes > 0 {
+                        let expandedPath: String
+                        if hubItem.displayLocation.hasPrefix("~/") {
+                            expandedPath = homeDirectory
+                                .appendingPathComponent(String(hubItem.displayLocation.dropFirst(2)))
+                                .standardizedFileURL.path
+                        } else {
+                            expandedPath = URL(fileURLWithPath: hubItem.displayLocation).standardizedFileURL.path
+                        }
+                        let url = URL(fileURLWithPath: expandedPath)
+                        guard let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
+                            continue
+                        }
+                        results.append(ProInternalCandidateRecord(
+                            domain: .orphanModelBlob,
+                            displayName: url.lastPathComponent,
+                            displayLocation: hubItem.displayLocation,
+                            targetPath: url.path,
+                            estimatedBytes: hubItem.allocatedBytes,
+                            activeLocks: activeLocksForPath(url.path),
+                            rebuildCost: "脱链 Hugging Face 分片，按需重新下载",
+                            fileIdentity: fileID
+                        ))
+                    }
+                }
+            }
+        }
+
+        if wants(.packageStoreOrphan), let liveOpen = openPaths {
+            let storeChecks: [(String, PackageStoreStorageBreakdown)] = [
+                ("uv 死缓存", PackageStoreStorageInspector.inspectUVCache(
+                    root: homeDirectory.appendingPathComponent(".cache/uv", isDirectory: true),
+                    openFilePaths: liveOpen
+                )),
+                ("pnpm 孤立块", PackageStoreStorageInspector.inspectPNPMStore(
+                    root: homeDirectory.appendingPathComponent("Library/pnpm/store", isDirectory: true),
+                    openFilePaths: liveOpen
+                )),
+                ("Homebrew 已装归档", PackageStoreStorageInspector.inspectHomebrewDownloads(
+                    cacheDirectory: homeDirectory.appendingPathComponent("Library/Caches/Homebrew", isDirectory: true),
+                    openFilePaths: liveOpen
+                ))
+            ]
+            for (label, breakdown) in storeChecks {
+                for rawPath in breakdown.reclaimablePaths {
+                    let url = URL(fileURLWithPath: rawPath).standardizedFileURL
+                    guard let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
+                        continue
+                    }
+                    var st = stat()
+                    guard url.path.withCString({ Darwin.lstat($0, &st) }) == 0 else { continue }
+                    let bytes = max(1, Int64(st.st_blocks) * 512)
+                    results.append(ProInternalCandidateRecord(
+                        domain: .packageStoreOrphan,
+                        displayName: "\(label): \(url.lastPathComponent)",
+                        displayLocation: redactPath(url.path, homeDirectory: homeDirectory),
+                        targetPath: url.path,
+                        estimatedBytes: bytes,
+                        activeLocks: activeLocksForPath(url.path),
+                        rebuildCost: "包管理器按需重新拉取",
+                        fileIdentity: fileID
+                    ))
+                }
+            }
+        }
+
+        if wants(.coldAgentSession) {
+            let coldCandidates = discoverColdAgentSessions(
+                homeDirectory: homeDirectory,
+                openPaths: openPaths,
+                activeLocksForPath: activeLocksForPath
+            )
+            results.append(contentsOf: coldCandidates)
+        }
+
+        if wants(.staleWorktree) {
+            let slimmer = AgentWorktreeSlimmer(
+                homeDirectory: homeDirectory,
+                workspaceRoots: authorizedWorkspaceRoots.isEmpty ? nil : authorizedWorkspaceRoots,
+                openFileProbe: { openPaths }
+            )
+            let artifacts = await slimmer.scan()
+            for artifact in artifacts where artifact.allocatedBytes > 0 {
+                let url = artifact.directory.standardizedFileURL
+                guard let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
+                    continue
+                }
+                results.append(ProInternalCandidateRecord(
+                    domain: .staleWorktree,
+                    displayName: "\(artifact.worktree.lastPathComponent)/\(artifact.kind)",
+                    displayLocation: redactPath(url.path, homeDirectory: homeDirectory),
+                    targetPath: url.path,
+                    estimatedBytes: artifact.allocatedBytes,
+                    activeLocks: activeLocksForPath(url.path),
+                    associatedProject: artifact.worktree.lastPathComponent,
+                    rebuildCost: "构建产物可重新编译生成",
+                    fileIdentity: fileID
+                ))
+            }
+        }
+
+        if wants(.containerVirtualDisk) {
+            let audit = await ContainerSimulatorAuditor(homeDirectory: homeDirectory).audit()
+            for disk in audit.virtualDisks where disk.exists && disk.allocatedBytes > 0 {
+                let diskRoot = URL(fileURLWithPath: disk.path).standardizedFileURL
+                if let targetURL = locatePrimaryContainerDiskEntry(under: diskRoot),
+                   let fileID = try? CleanupExecutionIdentity.capture(at: targetURL, allowSymbolicLink: false) {
+                    var locks = activeLocksForPath(targetURL.path)
+                    if disk.isEngineRunning && locks.isEmpty {
+                        locks.append(ProCandidateActiveLock(
+                            processName: disk.engine.displayName,
+                            openHandleCount: 1
+                        ))
+                    }
+                    results.append(ProInternalCandidateRecord(
+                        domain: .containerVirtualDisk,
+                        displayName: "\(disk.engine.displayName) 虚拟磁盘",
+                        displayLocation: redactPath(targetURL.path, homeDirectory: homeDirectory),
+                        targetPath: targetURL.path,
+                        estimatedBytes: disk.allocatedBytes,
+                        activeLocks: locks,
+                        idleDays: disk.idleDays(),
+                        rebuildCost: "重启容器引擎后重建虚拟盘",
                         fileIdentity: fileID
                     ))
                 }
@@ -1259,6 +1757,107 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         }
 
         return results.sorted { $0.estimatedBytes > $1.estimatedBytes }
+    }
+
+    private static func discoverColdAgentSessions(
+        homeDirectory: URL,
+        openPaths: [String]?,
+        activeLocksForPath: (String) -> [ProCandidateActiveLock],
+        minimumIdleDays: Int = 14,
+        now: Date = Date()
+    ) -> [ProInternalCandidateRecord] {
+        let cutoff = now.addingTimeInterval(-TimeInterval(minimumIdleDays) * 86_400)
+        let sessionRoots: [(label: String, url: URL)] = [
+            ("Codex 历史冷会话", homeDirectory.appendingPathComponent(".codex/sessions", isDirectory: true)),
+            ("Orca 历史冷会话", homeDirectory.appendingPathComponent("Library/Application Support/orca/agy-sessions", isDirectory: true)),
+            ("Orca 临时会话草稿", homeDirectory.appendingPathComponent("Library/Application Support/orca/chat-scratch", isDirectory: true))
+        ]
+        var found: [ProInternalCandidateRecord] = []
+        let fm = FileManager.default
+
+        for (label, root) in sessionRoots {
+            var rootStat = stat()
+            guard root.path.withCString({ Darwin.lstat($0, &rootStat) }) == 0,
+                  (rootStat.st_mode & S_IFMT) == S_IFDIR else { continue }
+            guard let children = try? fm.contentsOfDirectory(atPath: root.path) else { continue }
+            for name in children.sorted().prefix(128) {
+                let lower = name.lowercased()
+                if lower == ".env" || lower.hasPrefix(".env.") || lower == "auth.json" || lower == "credentials.json" {
+                    continue
+                }
+                let childURL = root.appendingPathComponent(name, isDirectory: false).standardizedFileURL
+                var childStat = stat()
+                guard childURL.path.withCString({ Darwin.lstat($0, &childStat) }) == 0,
+                      childStat.st_dev == rootStat.st_dev else { continue }
+                let type = childStat.st_mode & S_IFMT
+                guard type == S_IFREG || type == S_IFDIR else { continue }
+                let mod = Date(timeIntervalSince1970: TimeInterval(childStat.st_mtimespec.tv_sec))
+                guard mod <= cutoff else { continue }
+                guard let fileID = try? CleanupExecutionIdentity.capture(at: childURL, allowSymbolicLink: false) else {
+                    continue
+                }
+                let bytes: Int64
+                if type == S_IFREG {
+                    bytes = max(0, Int64(childStat.st_blocks) * 512)
+                } else {
+                    bytes = directoryAllocatedBytes(at: childURL, expectedDevice: rootStat.st_dev)
+                }
+                guard bytes > 0 else { continue }
+                let locks = activeLocksForPath(childURL.path)
+                let idle = max(minimumIdleDays, Int(now.timeIntervalSince(mod) / 86_400))
+                found.append(ProInternalCandidateRecord(
+                    domain: .coldAgentSession,
+                    displayName: "\(label): \(name)",
+                    displayLocation: redactPath(childURL.path, homeDirectory: homeDirectory),
+                    targetPath: childURL.path,
+                    estimatedBytes: bytes,
+                    activeLocks: locks,
+                    idleDays: idle,
+                    rebuildCost: "仅归档旧会话记录，不影响账号与记忆",
+                    fileIdentity: fileID
+                ))
+            }
+        }
+        return found
+    }
+
+    private static func locatePrimaryContainerDiskEntry(under root: URL) -> URL? {
+        guard let children = try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: nil,
+            options: []
+        ), !children.isEmpty else {
+            return nil
+        }
+        let diskNames = ["docker.raw", "docker.qcow2", "disk.img", "data.img", "diffdisk"]
+        if let directDisk = children.first(where: { diskNames.contains($0.lastPathComponent.lowercased()) }) {
+            return directDisk.standardizedFileURL
+        }
+        return children.sorted { $0.lastPathComponent < $1.lastPathComponent }.first?.standardizedFileURL
+    }
+
+    private static func directoryAllocatedBytes(at root: URL, expectedDevice: dev_t) -> Int64 {
+        var total: Int64 = 0
+        var stack: [URL] = [root]
+        var remaining = 20_000
+        while let current = stack.popLast(), remaining > 0 {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: current.path) else { continue }
+            for name in names {
+                if remaining <= 0 { break }
+                remaining -= 1
+                let child = current.appendingPathComponent(name, isDirectory: false)
+                var st = stat()
+                guard child.path.withCString({ Darwin.lstat($0, &st) }) == 0,
+                      st.st_dev == expectedDevice else { continue }
+                let type = st.st_mode & S_IFMT
+                if type == S_IFREG {
+                    total += max(0, Int64(st.st_blocks) * 512)
+                } else if type == S_IFDIR {
+                    stack.append(child)
+                }
+            }
+        }
+        return total
     }
 
     private static func defaultLiveProcessIdentity(pid: Int32) -> ProProcessBindingIdentity? {

@@ -328,6 +328,7 @@ public struct HiddenSpaceTrapScanner: Sendable {
         runningBundleIdentifiers: Set<String>? = nil,
         openFilePaths: [String]? = nil,
         openFileRecords: [AgentWorkspaceOpenFile]? = nil,
+        openFileProbeFailed: Bool = false,
         now: Date = Date()
     ) -> HiddenSpaceTrapSnapshot {
         let installedIndex = buildInstalledAppIndex()
@@ -338,6 +339,7 @@ public struct HiddenSpaceTrapScanner: Sendable {
             activeBundles: activeBundles,
             openFilePaths: openFilePaths,
             openFileRecords: openFileRecords,
+            openFileProbeFailed: openFileProbeFailed,
             now: now
         )
         let buildCaches = scanProjectBuildCaches(now: now)
@@ -363,6 +365,7 @@ public struct HiddenSpaceTrapScanner: Sendable {
         activeBundles: Set<String>,
         openFilePaths: [String]?,
         openFileRecords: [AgentWorkspaceOpenFile]?,
+        openFileProbeFailed: Bool,
         now: Date
     ) -> [CodeSignCloneTrapGroup] {
         guard let userRoot = configuration.customDarwinUserRoot ?? Self.currentDarwinUserRootDirectory() else {
@@ -383,34 +386,44 @@ public struct HiddenSpaceTrapScanner: Sendable {
         )) ?? []
 
         var cachedOpenRecords: [AgentWorkspaceOpenFile]? = openFileRecords
+        var attemptedSyncProbe = false
+        var probeUnavailable = openFileProbeFailed
         let cachedOpenPaths: [String]? = openFilePaths
-        func resolveOpenMatches(under clonePath: String) -> (count: Int, processName: String?, processID: Int32?) {
-            let normalizedClone = CleanNestPath.fastNormalized(clonePath)
-            let resolvedClone = CleanNestPath.fastNormalized(URL(fileURLWithPath: clonePath).resolvingSymlinksInPath().path)
-            let prefixes = Set([normalizedClone, resolvedClone])
+
+        func resolveOpenMatches(under clonePath: String) -> (count: Int, processName: String?, processID: Int32?, probeFailed: Bool) {
+            if probeUnavailable {
+                return (1, "lsof_probe_unavailable", nil, true)
+            }
+            if cachedOpenRecords == nil && cachedOpenPaths == nil && !attemptedSyncProbe {
+                attemptedSyncProbe = true
+                if let captured = Self.captureCurrentUserOpenFilesSync() {
+                    cachedOpenRecords = captured
+                } else {
+                    probeUnavailable = true
+                    return (1, "lsof_probe_unavailable", nil, true)
+                }
+            }
+            let prefixes = ProPreferenceLedger.equivalentCanonicalPaths(clonePath)
             func matchesPath(_ raw: String) -> Bool {
-                let norm = CleanNestPath.fastNormalized(raw)
+                let norm = IdleStorageProbe.systemPath(CleanNestPath.fastNormalized(raw))
                 return prefixes.contains { prefix in
                     norm == prefix || norm.hasPrefix(prefix + "/")
                 }
-            }
-            if cachedOpenRecords == nil && cachedOpenPaths == nil {
-                cachedOpenRecords = Self.captureCurrentUserOpenFilesSync()
             }
             if let records = cachedOpenRecords {
                 let hits = records.filter { matchesPath($0.path) }
                 if !hits.isEmpty {
                     let first = hits[0]
-                    return (hits.count, first.commandName, first.processID)
+                    return (hits.count, first.commandName, first.processID, false)
                 }
             }
             if let paths = cachedOpenPaths {
                 let count = paths.reduce(0) { $0 + (matchesPath($1) ? 1 : 0) }
                 if count > 0 {
-                    return (count, nil, nil)
+                    return (count, nil, nil, false)
                 }
             }
-            return (0, nil, nil)
+            return (0, nil, nil, false)
         }
 
         var groups: [CodeSignCloneTrapGroup] = []
@@ -481,7 +494,7 @@ public struct HiddenSpaceTrapScanner: Sendable {
                 )
                 guard metrics.allocatedBytes > 0 else { continue }
                 let openMatch = resolveOpenMatches(under: clone.path)
-                if openMatch.count > 0 {
+                if openMatch.probeFailed || openMatch.count > 0 {
                     activeLockedClones.append(
                         ActiveLockedCodeSignClone(
                             path: clone.path,
@@ -527,7 +540,7 @@ public struct HiddenSpaceTrapScanner: Sendable {
         return groups.sorted { ($0.reclaimableBytes + $0.activeLockedBytes) > ($1.reclaimableBytes + $1.activeLockedBytes) }
     }
 
-    private static func captureCurrentUserOpenFilesSync() -> [AgentWorkspaceOpenFile] {
+    private static func captureCurrentUserOpenFilesSync() -> [AgentWorkspaceOpenFile]? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
         process.arguments = ["-nP", "-a", "-u", String(getuid()), "-Fpcn"]
@@ -540,11 +553,12 @@ public struct HiddenSpaceTrapScanner: Sendable {
             process.waitUntilExit()
             guard process.terminationStatus == 0,
                   let text = String(data: data, encoding: .utf8) else {
-                return []
+                return nil
             }
-            return AgentWorkspaceOpenFileProbe.parseLsofFieldOutput(text)
+            let parsed = AgentWorkspaceOpenFileProbe.parseLsofFieldOutput(text)
+            return parsed.isEmpty ? nil : parsed
         } catch {
-            return []
+            return nil
         }
     }
 

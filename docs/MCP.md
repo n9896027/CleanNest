@@ -26,7 +26,7 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 
 | 工具 | 可选参数 | `read_only` | 返回内容 |
 | --- | --- | --- | --- |
-| `cleannest.server_status` | — | `true` | 哪些 CleanNest 本机数据源已存在，以及当前协议与工具总数（17 项） |
+| `cleannest.server_status` | — | `true` | 哪些 CleanNest 本机数据源已存在，以及当前协议与工具总数（纯只读返回 `read_only: true`、`tool_count: 17`；启用 Pro 桥接时返回 `read_only: false`、`tool_count: 22`、`read_only_tool_count: 17`、`pro_tokenized_tool_count: 5`、`tokenized_pro_bridge_enabled: true`） |
 | `cleannest.latest_snapshot` | — | `true` | 最近一次 CPU、内存、磁盘、电池和温度样本 |
 | `cleannest.metric_history` | `limit: 1…2000`、`range: hour/day/week/month` | `true` | 有界的 1 小时、24 小时、7 天或 30 天趋势 |
 | `cleannest.top_processes` | `limit: 1…20` | `true` | 最多 20 个近似内存足迹；无命令行参数和可执行路径 |

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 // MARK: - Domains, Tiers & Execution Modes
@@ -212,6 +213,7 @@ public enum ProActionExecutionStatus: String, Codable, Equatable, Sendable {
     case queuedUntilExit = "queued_until_exit"
     case pendingUserConfirmation = "pending_user_confirmation"
     case skippedLocked = "skipped_locked"
+    case skippedProbeUnavailable = "skipped_probe_unavailable"
     case rejectedProtected = "rejected_protected"
     case rejectedStaleIdentity = "rejected_stale_identity"
     case rejectedInvalidToken = "rejected_invalid_token"
@@ -319,7 +321,7 @@ public struct PendingAgentOptimizationPlan: Codable, Equatable, Identifiable, Se
     public let createdAt: Date
     public var updatedAt: Date
     public var status: PendingAgentOptimizationPlanStatus
-    public let items: [PendingAgentOptimizationItem]
+    public var items: [PendingAgentOptimizationItem]
     public var executedOutcomes: [ProActionExecutionOutcome]
     public var transactionID: String?
     public var reconciliation: APFSReconciliationReceipt?
@@ -383,7 +385,7 @@ public struct DeferredCleanupQueueItem: Codable, Equatable, Identifiable, Sendab
     public let expectedMtimeSeconds: Int64
     public let expectedMtimeNanoseconds: Int64
     public let blockingProcessName: String?
-    public let blockingPID: Int32?
+    public var blockingPID: Int32?
     public let blockingBundleIdentifier: String?
     public let createdAt: Date
     public let expiresAt: Date
@@ -487,19 +489,71 @@ public struct ProPreferenceLedger: Codable, Equatable, Sendable {
             .sorted { $0.rawValue < $1.rawValue }
     }
 
-    public static func canonicalPath(_ raw: String) -> String {
-        let expanded = URL(fileURLWithPath: raw).standardizedFileURL.path
-        if expanded.count > 1 && expanded.hasSuffix("/") {
-            return String(expanded.dropLast())
+    /// Lexical canonicalization with macOS `/private` system alias normalization.
+    public static func lexicalCanonicalPath(_ raw: String) -> String {
+        guard !raw.isEmpty else { return "" }
+        let standardized = URL(fileURLWithPath: raw).standardizedFileURL.path
+        return IdleStorageProbe.systemPath(standardized)
+    }
+
+    /// Resolves symlinks along the path (or along the longest existing ancestor when the leaf
+    /// has already been deleted) and normalizes `/var`, `/tmp`, `/etc` to `/private/...`.
+    public static func resolvedCanonicalPath(_ raw: String) -> String {
+        guard !raw.isEmpty else { return "" }
+        let standardizedURL = URL(fileURLWithPath: raw).standardizedFileURL
+        var statBuf = stat()
+        if standardizedURL.path.withCString({ Darwin.lstat($0, &statBuf) }) == 0 {
+            let resolved = standardizedURL.resolvingSymlinksInPath().standardizedFileURL.path
+            return IdleStorageProbe.systemPath(resolved)
         }
-        return expanded
+        // Fallback for non-existent/deleted leaf: walk up to the longest existing ancestor,
+        // resolve its symlinks, then re-append the remaining relative components.
+        var tailComponents: [String] = []
+        var cursor = standardizedURL
+        while cursor.path != "/" {
+            let name = cursor.lastPathComponent
+            let parent = cursor.deletingLastPathComponent().standardizedFileURL
+            if parent.path == cursor.path { break }
+            tailComponents.append(name)
+            cursor = parent
+            if cursor.path.withCString({ Darwin.lstat($0, &statBuf) }) == 0 {
+                var rebuilt = cursor.resolvingSymlinksInPath().standardizedFileURL
+                for component in tailComponents.reversed() {
+                    rebuilt.appendPathComponent(component, isDirectory: false)
+                }
+                return IdleStorageProbe.systemPath(rebuilt.standardizedFileURL.path)
+            }
+        }
+        return IdleStorageProbe.systemPath(standardizedURL.path)
+    }
+
+    /// Returns all normalized canonical path representations (lexical + symlink-resolved)
+    /// so symlink aliases and `/var` <-> `/private/var` forms always compare equal.
+    public static func equivalentCanonicalPaths(_ raw: String) -> Set<String> {
+        guard !raw.isEmpty else { return [] }
+        let lexical = lexicalCanonicalPath(raw)
+        let resolved = resolvedCanonicalPath(raw)
+        return Set([lexical, resolved].filter { !$0.isEmpty })
+    }
+
+    public static func canonicalPath(_ raw: String) -> String {
+        resolvedCanonicalPath(raw)
     }
 
     public func isPathProtected(_ rawPath: String) -> Bool {
-        let target = Self.canonicalPath(rawPath)
+        let targetVariants = Self.equivalentCanonicalPaths(rawPath)
+        guard !targetVariants.isEmpty else { return false }
         let allPrefixes = protectedPathPrefixes + protectedGitRepoRoots
         return allPrefixes.contains { prefix in
-            target == prefix || target.hasPrefix(prefix + "/")
+            let prefixVariants = Self.equivalentCanonicalPaths(prefix)
+            for target in targetVariants {
+                for p in prefixVariants where !p.isEmpty && p != "/" {
+                    if target == p || target.hasPrefix(p + "/") {
+                        return true
+                    }
+                }
+            }
+            return false
         }
     }
 
