@@ -196,6 +196,9 @@ struct RootView: View {
         // so real macOS .titled + .fullSizeContentView windows never clip sub-tabs or headers.
         VStack(spacing: 0) {
             topChromeBar(skin: activeSkin)
+            if !store.actionablePendingAgentPlans.isEmpty {
+                AgentPendingPlanBanner()
+            }
             if store.isShowingCosmicTryOnBanner {
                 cosmicTryOnBanner
             } else if store.showingUpgradeClassicDefaultNotice && !store.proLicenseOverview.isProUnlocked {
@@ -426,6 +429,23 @@ struct RootView: View {
             }
             .sheet(isPresented: $store.showingTechnicalDetail) {
                 TechnicalDetailSheet(detail: store.lastTechnicalDetail)
+                    .environment(\.cnVisualSkin, activeSkin)
+                    .environment(gate)
+                    .environment(prototype)
+                    .cnModalAppearance(store.appearancePreference)
+            }
+            .sheet(item: Binding(
+                get: { store.activeAgentApprovalPlan },
+                set: { nextPlan in
+                    if let current = store.activeAgentApprovalPlan, nextPlan == nil {
+                        store.deferAgentApprovalSheet(planID: current.id)
+                    } else {
+                        store.activeAgentApprovalPlanID = nextPlan?.id
+                    }
+                }
+            )) { plan in
+                AgentOptimizationApprovalSheet(plan: plan)
+                    .environmentObject(store)
                     .environment(\.cnVisualSkin, activeSkin)
                     .environment(gate)
                     .environment(prototype)

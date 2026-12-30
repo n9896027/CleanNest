@@ -1760,6 +1760,17 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         proCockpitItem.target = self
         menu.addItem(proCockpitItem)
 
+        let pendingCount = store.actionablePendingAgentPlans.count
+        if pendingCount > 0 {
+            let approvalItem = NSMenuItem(
+                title: CNL10n.format("审批 AI 优化方案（%d）", pendingCount),
+                action: #selector(openAgentApprovalFromMenu),
+                keyEquivalent: ""
+            )
+            approvalItem.target = self
+            menu.addItem(approvalItem)
+        }
+
         let statusWindowItem = NSMenuItem(
             title: CNL10n.string("打开系统状态"),
             action: #selector(openSystemStatusFromMenu),
@@ -1818,6 +1829,12 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
     @objc private func openProCockpitFromMenu() {
         popover.performClose(nil)
         store?.openProCockpit()
+    }
+
+    @objc private func openAgentApprovalFromMenu() {
+        popover.performClose(nil)
+        store?.openProCockpit(section: .autopilotGuard)
+        store?.openAgentApprovalSheet()
     }
 
     @objc private func openSystemStatusFromMenu() {
@@ -2055,6 +2072,34 @@ struct MenuBarMonitorPopover: View {
                     menuBarUpdateBanner(release: availableUpdate)
                         .padding(.horizontal, 12)
                         .padding(.top, 10)
+                }
+
+                if let pendingPlan = store.actionablePendingAgentPlans.first {
+                    Button {
+                        onClosePopover()
+                        store.openProCockpit(section: .autopilotGuard)
+                        store.openAgentApprovalSheet(planID: pendingPlan.id)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.shield.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(CNTheme.warning)
+                            Text(CNL10n.format("AI 优化方案待审批（%d）", store.actionablePendingAgentPlans.count))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(CNL10n.string("立即查看"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(CNTheme.accent(for: store.effectiveVisualSkin))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .cnOpticalInnerBlock(cornerRadius: 9, tint: CNTheme.warning)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
                 }
 
                 if let sample = liveSample ?? store.nativeMonitorSample {

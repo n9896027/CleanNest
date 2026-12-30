@@ -946,6 +946,7 @@ extension AppStore {
         let inspector = CLIMCPIntegrationInspector()
         cliSymlinkState = inspector.inspectCLISymlink(bundledCLIPath: bundledCLIExecutablePath)
         mcpClientStatuses = inspector.inspectAllMCPClients(bundledMCPPath: bundledMCPExecutablePath)
+        refreshAgentAutopilotState()
     }
 
     func installCLISymlink() {

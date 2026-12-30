@@ -2628,6 +2628,179 @@ extension AppStore {
                 )
             ]
         )
+
+        seedDemoAgentAutopilot(home: home, now: now)
+    }
+
+    func seedDemoAgentAutopilot(home: URL, now: Date) {
+        agentAutopilotBrokerRunning = true
+        proPreferenceLedger = ProPreferenceLedger(
+            updatedAt: now.addingTimeInterval(-900),
+            protectedPathPrefixes: [
+                home.appendingPathComponent("Projects/active-research-monorepo").path
+            ],
+            protectedModelFamilies: ["qwen3.5-35b-a3b"],
+            protectedGitRepoRoots: [
+                home.appendingPathComponent("Workspaces/core-engine-main").path
+            ],
+            retentionDaysByDomain: [
+                ProAutopilotDomain.coldAgentSession.rawValue: 21
+            ],
+            authorizedTier0Domains: [
+                .deadMLXKVCache,
+                .orphanModelBlob,
+                .codeSignClone
+            ]
+        )
+        deferredCleanupQueueItems = [
+            DeferredCleanupQueueItem(
+                id: "defer_demo_chrome_clone",
+                transactionID: "txn_demo_20261231_01",
+                planID: "plan_demo_tier1_01",
+                domain: .codeSignClone,
+                path: home.appendingPathComponent("Library/Caches/com.google.Chrome/code_sign_clone_old").path,
+                displayName: "Google Chrome 签名临时克隆副本",
+                allocatedBytes: 793_400_000,
+                expectedDeviceID: 1,
+                expectedInode: 901_201,
+                expectedMtimeSeconds: Int64(now.addingTimeInterval(-14_400).timeIntervalSince1970),
+                expectedMtimeNanoseconds: 0,
+                blockingProcessName: "Google Chrome",
+                blockingPID: 4218,
+                blockingBundleIdentifier: "com.google.Chrome",
+                createdAt: now.addingTimeInterval(-1_200),
+                ttlSeconds: 7 * 86_400,
+                status: .queued,
+                updatedAt: now.addingTimeInterval(-1_200)
+            ),
+            DeferredCleanupQueueItem(
+                id: "defer_demo_playwright_cache",
+                transactionID: "txn_demo_20261231_02",
+                planID: nil,
+                domain: .regenerableCache,
+                path: home.appendingPathComponent("Library/Caches/ms-playwright/chromium-1240").path,
+                displayName: "Playwright 旧版 Chromium 浏览器缓存",
+                allocatedBytes: 394_000_000,
+                expectedDeviceID: 1,
+                expectedInode: 901_202,
+                expectedMtimeSeconds: Int64(now.addingTimeInterval(-86_400 * 6).timeIntervalSince1970),
+                expectedMtimeNanoseconds: 0,
+                blockingProcessName: "Cursor Helper",
+                blockingPID: 5892,
+                blockingBundleIdentifier: "com.todesktop.230313mzl4w4u92",
+                createdAt: now.addingTimeInterval(-5_400),
+                ttlSeconds: 7 * 86_400,
+                status: .queued,
+                updatedAt: now.addingTimeInterval(-5_400)
+            )
+        ]
+        let demoBundledSkillPath = "/Applications/CleanNest.app/Contents/Resources/AgentSkills/cleannest-autopilot"
+        agentAutopilotSkillStatuses = [
+            AgentAutopilotSkillTargetStatus(
+                target: .codex,
+                displayPath: AgentAutopilotSkillTargetKind.codex.relativeDirectoryDisplayPath,
+                state: .linkedToCurrentApp(
+                    symlinkPath: home.appendingPathComponent(".codex/skills/cleannest-autopilot").path,
+                    targetPath: demoBundledSkillPath
+                )
+            ),
+            AgentAutopilotSkillTargetStatus(
+                target: .claude,
+                displayPath: AgentAutopilotSkillTargetKind.claude.relativeDirectoryDisplayPath,
+                state: .linkedToCurrentApp(
+                    symlinkPath: home.appendingPathComponent(".claude/skills/cleannest-autopilot").path,
+                    targetPath: demoBundledSkillPath
+                )
+            ),
+            AgentAutopilotSkillTargetStatus(
+                target: .sharedAgents,
+                displayPath: AgentAutopilotSkillTargetKind.sharedAgents.relativeDirectoryDisplayPath,
+                state: .notInstalled(
+                    symlinkPath: home.appendingPathComponent(".agents/skills/cleannest-autopilot").path,
+                    parentDetected: true
+                )
+            ),
+            AgentAutopilotSkillTargetStatus(
+                target: .antigravity,
+                displayPath: AgentAutopilotSkillTargetKind.antigravity.relativeDirectoryDisplayPath,
+                state: .notInstalled(
+                    symlinkPath: home.appendingPathComponent(".gemini/antigravity/skills/cleannest-autopilot").path,
+                    parentDetected: true
+                )
+            )
+        ]
+        pendingAgentOptimizationPlans = []
+        activeAgentApprovalPlanID = nil
+    }
+
+    static func makeDemoPendingAgentOptimizationPlan(
+        home: URL? = nil,
+        now: Date = Date()
+    ) -> PendingAgentOptimizationPlan {
+        let home = home ?? AppStore.demoHome
+        return PendingAgentOptimizationPlan(
+            id: "plan_demo_tier1_20261231",
+            snapshotID: "snap_demo_9a7c4e12",
+            goalSummary: CNL10n.string("为即将启动的 32B 本地推理腾出 55 GB 空间，保留当前主力模型并优先走可回滚废纸篓"),
+            createdAt: now.addingTimeInterval(-120),
+            updatedAt: now.addingTimeInterval(-120),
+            status: .pendingUserConfirmation,
+            items: [
+                PendingAgentOptimizationItem(
+                    id: "item_demo_dormant_llama",
+                    candidateToken: "cand_model_112233445566778899aabbcc",
+                    domain: .dormantModelWeight,
+                    consequence: .moveToTrash,
+                    displayName: "Llama-3.3-70B-Instruct-4bit",
+                    displayLocation: "~/.cache/huggingface/hub/models--mlx-community--Llama-3.3-70B-Instruct-4bit",
+                    targetPath: home.appendingPathComponent(".cache/huggingface/hub/models--mlx-community--Llama-3.3-70B-Instruct-4bit").path,
+                    modelFamilyKey: "llama-3.3-70b-instruct",
+                    estimatedBytes: 41_200_000_000,
+                    executionMode: .now,
+                    rationale: CNL10n.string("最近 19 天未加载，且你上周已切换至 Qwen3.5-35B-A3B 作为主力推理模型；移入废纸篓后仍可随时一键原位还原。"),
+                    expectedDeviceID: 1,
+                    expectedInode: 441_001,
+                    expectedMtimeSeconds: Int64(now.addingTimeInterval(-86_400 * 19).timeIntervalSince1970),
+                    expectedMtimeNanoseconds: 0
+                ),
+                PendingAgentOptimizationItem(
+                    id: "item_demo_merged_worktree",
+                    candidateToken: "cand_worktree_aabbccddeeff001122334455",
+                    domain: .staleWorktree,
+                    consequence: .moveToTrash,
+                    displayName: "feature/legacy-pipeline/.build",
+                    displayLocation: "~/Workspaces/feature-legacy-pipeline/.build",
+                    targetPath: home.appendingPathComponent("Workspaces/feature-legacy-pipeline/.build").path,
+                    estimatedBytes: 6_840_000_000,
+                    executionMode: .deferUntilUnlocked,
+                    rationale: CNL10n.string("该功能分支 PR 已于 6 天前合入主干且工作区干净，但当前仍有构建索引器持有句柄，批准后将在进程退出后自动移入废纸篓。"),
+                    expectedDeviceID: 1,
+                    expectedInode: 441_002,
+                    expectedMtimeSeconds: Int64(now.addingTimeInterval(-86_400 * 6).timeIntervalSince1970),
+                    expectedMtimeNanoseconds: 0,
+                    activeLocks: [
+                        ProCandidateActiveLock(
+                            processName: "sourcekit-lsp",
+                            processID: 6120,
+                            bundleIdentifier: nil,
+                            openHandleCount: 3
+                        )
+                    ]
+                ),
+                PendingAgentOptimizationItem(
+                    id: "item_demo_old_sim",
+                    candidateToken: "cand_sim_ffeeddccbbaa998877665544",
+                    domain: .simulatorRuntime,
+                    consequence: .reDownloadRequired,
+                    displayName: "iOS 17.4 Simulator Runtime",
+                    displayLocation: "/Library/Developer/CoreSimulator/Images/iOS_17_4.dmg",
+                    targetPath: nil,
+                    estimatedBytes: 7_620_000_000,
+                    executionMode: .now,
+                    rationale: CNL10n.string("本机当前活跃工程均面向 iOS 18 SDK，该旧版模拟器镜像已 45 天未使用；移除后若未来需要回归需从 Xcode 重新下载。")
+                )
+            ]
+        )
     }
 }
 

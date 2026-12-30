@@ -1583,6 +1583,8 @@ public enum MCPClientSnippetTarget: String, CaseIterable, Identifiable, Sendable
     case claudeCodeCLI
     case codexTOML
     case antigravityAndT3
+    case openCodeJSON
+    case orcaJSON
 
     public var id: String { rawValue }
 
@@ -1592,6 +1594,8 @@ public enum MCPClientSnippetTarget: String, CaseIterable, Identifiable, Sendable
         case .claudeCodeCLI: return "Claude Code CLI"
         case .codexTOML: return "Codex (config.toml)"
         case .antigravityAndT3: return "Antigravity / T3 Code"
+        case .openCodeJSON: return "OpenCode (opencode.json)"
+        case .orcaJSON: return "Orca (mcp.json)"
         }
     }
 
@@ -1623,6 +1627,27 @@ public enum MCPClientSnippetTarget: String, CaseIterable, Identifiable, Sendable
                 "cleannest": {
                   "command": "\(escapedJSON)",
                   "args": []
+                }
+              }
+            }
+            """
+        case .openCodeJSON:
+            return """
+            {
+              "mcp": {
+                "cleannest": {
+                  "type": "local",
+                  "command": ["\(escapedJSON)"]
+                }
+              }
+            }
+            """
+        case .orcaJSON:
+            return """
+            {
+              "mcpServers": {
+                "cleannest": {
+                  "command": "\(escapedJSON)"
                 }
               }
             }
