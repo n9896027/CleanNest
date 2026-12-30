@@ -3,7 +3,7 @@ import Foundation
 import XCTest
 @testable import CleanNestCore
 
-final class P0PerceptionAndMCPCalibrationTests: XCTestCase {
+final class PerceptionAndMCPCalibrationTests: XCTestCase {
     private var tempDirs: [URL] = []
 
     override func tearDown() {
@@ -14,7 +14,7 @@ final class P0PerceptionAndMCPCalibrationTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeTempDir(prefix: String = "cleannest-p0-cal") throws -> URL {
+    private func makeTempDir(prefix: String = "cleannest-perception-cal") throws -> URL {
         let base = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().standardizedFileURL
         let dir = base.appendingPathComponent("\(prefix)-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -62,7 +62,7 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         return try CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false)
     }
 
-    // MARK: - Red-Team 1: Untrusted / Foreign UID / Non-MCP UDS Peer Rejected Before First Byte
+    // MARK: - Security Boundary: Untrusted / Foreign UID / Non-MCP UDS Peer Rejected Before First Byte
 
     func testUDSBrokerRejectsUntrustedPeerBeforeFirstByteAndAcceptsTrustedPeer() async throws {
         let root = try makeTempDir()
@@ -209,7 +209,7 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         )
     }
 
-    // MARK: - Red-Team 2: Pro MCP Tools Reject Arbitrary Path / PID / Unknown Arguments
+    // MARK: - Security Boundary: Pro MCP Tools Reject Arbitrary Path / PID / Unknown Arguments
 
     func testProMCPToolsRejectArbitraryPathsPIDsAndUnknownArgumentsFailClosed() async throws {
         let root = try makeTempDir()
@@ -257,7 +257,7 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         }
     }
 
-    // MARK: - Red-Team 3 & 4: Tampered / Expired / Replayed / Cross-Snapshot Token & Stale Identity
+    // MARK: - Security Boundary: Tampered / Expired / Replayed / Cross-Snapshot Token & Stale Identity
 
     func testCandidateTokenRejectsTamperedExpiredReplayedCrossSnapshotAndStaleIdentity() async throws {
         let root = try makeTempDir()
@@ -427,7 +427,7 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         )
     }
 
-    // MARK: - Red-Team 5: Monotonic Preferences (No Weakening / No Deletion from MCP)
+    // MARK: - Security Boundary: Monotonic Preferences (No Weakening / No Deletion from MCP)
 
     func testProManagePreferencesIsStrictlyMonotonic() async throws {
         let root = try makeTempDir()
@@ -500,7 +500,7 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertEqual(deleteAttempt.errorCode, "non_monotonic_forbidden")
     }
 
-    // MARK: - Red-Team 6: Permanently License-Exempt Undo Transaction With Identity Verification
+    // MARK: - Security Boundary: Permanently License-Exempt Undo Transaction With Identity Verification
 
     func testProUndoTransactionSucceedsWithoutCN1LicenseAndVerifiesIdentity() async throws {
         let root = try makeTempDir()
@@ -572,7 +572,7 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertEqual(restoredID, targetIdentity)
     }
 
-    // MARK: - Red-Team 7: Exit-Triggered Deferred Cleanup Queue Re-Verifies lsof & Identity
+    // MARK: - Security Boundary: Exit-Triggered Deferred Cleanup Queue Re-Verifies lsof & Identity
 
     func testDeferredCleanupQueueExecutesAfterBlockerExitAndRecordsLedger() async throws {
         let root = try makeTempDir()
@@ -624,7 +624,7 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertTrue(ledgerRead.snapshot.records.contains { $0.id == "tx_defer_001" })
     }
 
-    // MARK: - Red-Team 8: 10 Clients Config Safety & <900B Micro-Skill Symlink Fail-Closed
+    // MARK: - Security Boundary: 10 Clients Config Safety & <900B Micro-Skill Symlink Fail-Closed
 
     func testTenClientsOnboardingAndMicroSkillBudgetAndSymlinkFailClosed() throws {
         XCTAssertEqual(ManagedMCPClientKind.allCases.count, 10)
@@ -746,10 +746,10 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertEqual(approved.reconciliation?.trashedAllocatedBytes, 16_384)
     }
 
-    // MARK: - R1 Audit [P1-1]: lsof Probe Failure Fail-Closed & /private Alias Normalization
+    // MARK: - Lock Probe Fail-Closed & /private Alias Normalization
 
     func testLsofProbeFailureIsFailClosedInEngineAndDeferredQueueAndNormalizesPrivateAliases() async throws {
-        let root = try makeTempDir(prefix: "cn-p1-1")
+        let root = try makeTempDir(prefix: "cn-lsof-guard")
         let (_, gate) = try makeProGate(in: root, activate: true)
         let (_, trashExec) = try makeFakeTrash(home: root)
         let prefStore = ProPreferenceLedgerStore(storageURL: root.appendingPathComponent("prefs.json"), evolutionMemoryURL: nil)
@@ -872,10 +872,10 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: tier0File.path))
     }
 
-    // MARK: - R1 Audit [P1-2]: Tier 1 approvePlan Gates & rejectAndProtectItem State Sync
+    // MARK: - Tier 1 Approval Gates & Reject-And-Protect State Sync
 
     func testTier1ApprovePlanEnforcesTerminalStateModelFamilyShieldMandatoryIdentityLockedNowSkipAndRejectSync() async throws {
-        let root = try makeTempDir(prefix: "cn-p1-2")
+        let root = try makeTempDir(prefix: "cn-tier1-gates")
         let (_, gate) = try makeProGate(in: root, activate: true)
         let (_, trashExec) = try makeFakeTrash(home: root)
         let prefStore = ProPreferenceLedgerStore(storageURL: root.appendingPathComponent("prefs.json"), evolutionMemoryURL: nil)
@@ -1053,7 +1053,7 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertEqual(closedPlan.status, .rejected)
     }
 
-    // MARK: - R1 Audit [P1-3]: Real-Domain TrashService + Git Dirty Preflight + Undo Restore (Zero Mock TrashExecutor)
+    // MARK: - Real-Domain TrashService + Git Dirty Preflight + Undo Restore (Zero Mock TrashExecutor)
 
     func testRealDomainTrashAndUndoIntegrationWithoutMockedTrashExecutor() async throws {
         let tmpHome = try makeTempDir(prefix: "cn-real-home")
@@ -1255,10 +1255,10 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cleanBuildObj), cleanBuildData)
     }
 
-    // MARK: - R1 Audit [P1-4]: ProPreferenceLedger Symlink & /private Alias Bypass Resistance
+    // MARK: - ProPreferenceLedger Symlink & /private Alias Bypass Resistance
 
     func testPreferenceLedgerShieldBlocksSymlinkAndPrivateAliasBypass() throws {
-        let root = try makeTempDir(prefix: "cn-p1-4")
+        let root = try makeTempDir(prefix: "cn-shield-symlink")
         let realDir = root.appendingPathComponent("real-models", isDirectory: true)
         let linkDir = root.appendingPathComponent("link-models", isDirectory: true)
         try FileManager.default.createDirectory(at: realDir, withIntermediateDirectories: true)
@@ -1293,10 +1293,10 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertTrue(tmpAliasLedger.isPathProtected("/tmp/shield-root/item"))
     }
 
-    // MARK: - R1 Audit [P2-1]: Broker Schema Guard, Ancestor Symlink Check & Concurrency Ceiling
+    // MARK: - Broker Schema Guard, Ancestor Symlink Check & Concurrency Ceiling
 
     func testBrokerDefenseInDepthSchemaGuardSymlinkAncestorRejectionAndConcurrencyCap() async throws {
-        let root = try makeTempDir(prefix: "cn-p2-1")
+        let root = try makeTempDir(prefix: "cn-broker-guard")
         let (_, gate) = try makeProGate(in: root, activate: true)
         let engine = ProAutopilotExecutionEngine(
             homeDirectory: root,
@@ -1367,10 +1367,10 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(capServer.totalRejectedForCapacityCount, 1)
     }
 
-    // MARK: - R1 Audit [P2-2]: DeferredQueue Clears Cross-Restart Stale blockingPID on start()
+    // MARK: - DeferredQueue Clears Cross-Restart Stale blockingPID on start()
 
     func testDeferredQueueStartClearsStaleCrossRestartBlockingPID() async throws {
-        let root = try makeTempDir(prefix: "cn-p2-2")
+        let root = try makeTempDir(prefix: "cn-stale-pid")
         let (_, trashExec) = try makeFakeTrash(home: root)
         let target = root.appendingPathComponent("Library/Caches/restart/stale.bin")
         let identity = try writeTargetFile(target, size: 4_096)
@@ -1436,10 +1436,10 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
 
-    // MARK: - R1 Audit [P2-3]: Default Discovery Covers All Newly Wired Pro Domains
+    // MARK: - Default Discovery Covers All Newly Wired Pro Domains
 
     func testDefaultDiscoverCandidatesCoversAllNewlyWiredDomains() async throws {
-        let root = try makeTempDir(prefix: "cn-p2-3")
+        let root = try makeTempDir(prefix: "cn-wired-domains")
         let (_, gate) = try makeProGate(in: root, activate: true)
         let oldDate = Date().addingTimeInterval(-20 * 86_400)
 
@@ -1507,10 +1507,10 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertTrue(discoveredDomains.contains("stale_worktree"))
     }
 
-    // MARK: - R1 Audit [P2-4]: HiddenSpaceTrapScanner Fails Closed When lsof Fails
+    // MARK: - HiddenSpaceTrapScanner Fails Closed When lsof Fails
 
     func testHiddenSpaceTrapScannerFailsClosedWhenOpenFileProbeFails() throws {
-        let root = try makeTempDir(prefix: "cn-p2-4")
+        let root = try makeTempDir(prefix: "cn-trap-lsof")
         let darwinRoot = root.appendingPathComponent("darwin-root", isDirectory: true)
         let cloneDir = darwinRoot.appendingPathComponent("X/com.example.tool.code_sign_clone/code_sign_clone.777", isDirectory: true)
         try FileManager.default.createDirectory(at: cloneDir, withIntermediateDirectories: true)
@@ -1541,10 +1541,10 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertEqual(group.activeLockedClones.first?.processName, "lsof_probe_unavailable")
     }
 
-    // MARK: - R1 Audit [P2-5]: cleannest.server_status & instructions Reflect 22 Tools in Pro Mode
+    // MARK: - cleannest.server_status & instructions Reflect 22 Tools in Pro Mode
 
     func testProEnabledMCPServerStatusAndInstructionsReflect22Tools() async throws {
-        let root = try makeTempDir(prefix: "cn-p2-5")
+        let root = try makeTempDir(prefix: "cn-pro-status")
         let (_, gate) = try makeProGate(in: root, activate: true)
         let engine = ProAutopilotExecutionEngine(
             homeDirectory: root,
@@ -2240,14 +2240,14 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         let buildAID = try CleanupExecutionIdentity.capture(at: buildA, allowSymbolicLink: false)
         let buildBID = try CleanupExecutionIdentity.capture(at: buildB, allowSymbolicLink: false)
 
-        let p2PrefStore = ProPreferenceLedgerStore(storageURL: tmpHome.appendingPathComponent("p2-prefs.json"), evolutionMemoryURL: nil)
+        let shieldPrefStore = ProPreferenceLedgerStore(storageURL: tmpHome.appendingPathComponent("shield-prefs.json"), evolutionMemoryURL: nil)
         let openBox = OptionalOpenPathsBox([])
         let shieldEngine = ProAutopilotExecutionEngine(
             homeDirectory: tmpHome,
-            ledgerURL: tmpHome.appendingPathComponent("p2-ledger.json"),
+            ledgerURL: tmpHome.appendingPathComponent("shield-ledger.json"),
             licenseGate: gate,
-            preferenceStore: p2PrefStore,
-            planStore: PendingAgentOptimizationPlanStore(storageURL: tmpHome.appendingPathComponent("p2-plans.json")),
+            preferenceStore: shieldPrefStore,
+            planStore: PendingAgentOptimizationPlanStore(storageURL: tmpHome.appendingPathComponent("shield-plans.json")),
             isolatedTrashDirectory: tmpTrash,
             discoveryProvider: { _, _ in
                 [
@@ -2269,7 +2269,7 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
             arguments: ["action": .string("add_protect_shield"), "target_token": .string(tokA)]
         ))
         XCTAssertTrue(mcpShield.ok)
-        let ledgerAfterA = p2PrefStore.loadEffectiveLedger()
+        let ledgerAfterA = shieldPrefStore.loadEffectiveLedger()
         XCTAssertTrue(ledgerAfterA.protectedGitRepoRoots.contains(ProPreferenceLedger.canonicalPath(shieldRepoA.path)))
         XCTAssertTrue(ledgerAfterA.isPathProtected(shieldRepoA.appendingPathComponent("target").path))
 
@@ -2729,11 +2729,14 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         let restoredIdentity = try CleanupExecutionIdentity.capture(at: targetFile, allowSymbolicLink: false)
         XCTAssertEqual(restoredIdentity, originalIdentity)
 
-        // Cancel-before-execute guard: cancelling while openFilesProvider is awaiting must prevent
-        // `domainTrashExecutor` from ever running and preserve `.cancelled` monotonically.
+        // Cancel-before-execute guard: deterministic dual barrier guarantees `cancelItem`
+        // runs while `openFilesProvider` is suspended, preventing `domainTrashExecutor`
+        // from ever running and preserving `.cancelled` monotonically without timing races.
         let cancelTarget = root.appendingPathComponent("Library/Caches/concurrent-defer/cancel-me.bin")
         let cancelIdentity = try writeTargetFile(cancelTarget, size: 4_096)
         let cancelTrashCounter = CounterBox()
+        let enteredOpenFilesProbe = AsyncBarrierGate()
+        let releaseOpenFilesProbe = AsyncBarrierGate()
         let cancelService = DeferredCleanupQueueService(
             queueURL: root.appendingPathComponent("cancel-deferred-queue.json"),
             ledgerURL: root.appendingPathComponent("cancel-deferred-ledger.json"),
@@ -2741,7 +2744,8 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
             preferenceStore: prefStore,
             settleDelaySeconds: 0.01,
             openFilesProvider: {
-                try? await Task.sleep(nanoseconds: 80_000_000)
+                await enteredOpenFilesProbe.signal()
+                await releaseOpenFilesProbe.wait()
                 return []
             },
             domainTrashExecutor: { source, _ in
@@ -2760,10 +2764,13 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
             expectedMtimeSeconds: cancelIdentity.modificationSeconds,
             expectedMtimeNanoseconds: cancelIdentity.modificationNanoseconds
         ))
-        async let passWhileCancelling = cancelService.triggerExitCheck()
-        try await Task.sleep(nanoseconds: 20_000_000)
+        let passWhileCancelling = Task {
+            await cancelService.triggerExitCheck()
+        }
+        await enteredOpenFilesProbe.wait()
         XCTAssertTrue(try cancelService.cancelItem(id: cancelQueued.id))
-        let cancelledPassResult = await passWhileCancelling
+        await releaseOpenFilesProbe.signal()
+        let cancelledPassResult = await passWhileCancelling.value
         XCTAssertTrue(cancelledPassResult.isEmpty)
         XCTAssertEqual(cancelTrashCounter.value, 0, "Cancelled deferred item must never enter domainTrashExecutor")
         XCTAssertEqual(cancelService.allItems().first?.status, .cancelled)
@@ -2902,6 +2909,32 @@ private final class OpenPathsBox: @unchecked Sendable {
         lock.lock()
         value = next
         lock.unlock()
+    }
+}
+
+private actor AsyncBarrierGate {
+    private var signalled = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func signal() {
+        guard !signalled else { return }
+        signalled = true
+        let pending = waiters
+        waiters.removeAll()
+        for waiter in pending {
+            waiter.resume()
+        }
+    }
+
+    func wait() async {
+        if signalled { return }
+        await withCheckedContinuation { continuation in
+            if signalled {
+                continuation.resume()
+            } else {
+                waiters.append(continuation)
+            }
+        }
     }
 }
 
