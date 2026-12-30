@@ -31,6 +31,11 @@ public final class ProPreferenceLedgerStore: @unchecked Sendable {
         self.evolutionMemoryURL = evolutionMemoryURL?.standardizedFileURL
     }
 
+    /// Loads the effective preference ledger with `EvolutionMemory` `preferKeep` signals merged in.
+    public func loadEffectiveLedger() -> ProPreferenceLedger {
+        load(mergingEvolutionMemory: true)
+    }
+
     public func load(mergingEvolutionMemory: Bool = true) -> ProPreferenceLedger {
         lock.lock()
         let base: ProPreferenceLedger

@@ -642,6 +642,9 @@ public struct SafePathPolicy: Sendable {
             return false
         }
         let resolvedParent = parent.resolvingSymlinksInPath().standardizedFileURL
+        guard Self.normalizedRealPOSIXPath(parent) == Self.normalizedRealPOSIXPath(resolvedParent) else {
+            return false
+        }
 
         if isValidPackageStoreRestoreDestination(standardized, resolvedParent: resolvedParent, trashType: trashType) {
             return true
@@ -670,7 +673,7 @@ public struct SafePathPolicy: Sendable {
            isValidStaleWorktreeArtifactRestoreDestination(standardized, resolvedParent: resolvedParent) {
             return true
         }
-        if (trashType == S_IFDIR || trashType == S_IFREG),
+        if trashType == S_IFREG,
            isValidContainerVirtualDiskRestoreDestination(standardized, resolvedParent: resolvedParent) {
             return true
         }
@@ -717,8 +720,9 @@ public struct SafePathPolicy: Sendable {
         expectedDevice: dev_t,
         allowedTypes: Set<mode_t>
     ) throws -> URL {
+        let standardizedTarget = target.standardizedFileURL
         var targetInfo = stat()
-        guard target.path.withCString({ Darwin.lstat($0, &targetInfo) }) == 0 else {
+        guard standardizedTarget.path.withCString({ Darwin.lstat($0, &targetInfo) }) == 0 else {
             throw SafePathError.missing
         }
         let targetType = targetInfo.st_mode & S_IFMT
@@ -727,7 +731,36 @@ public struct SafePathPolicy: Sendable {
             throw SafePathError.outsideAllowedRoots
         }
 
-        let resolved = target.resolvingSymlinksInPath().standardizedFileURL
+        // First walk lexical path segments relative to canonicalRoot (normalizing only
+        // macOS /var, /tmp, /etc top-level aliases) so an intermediate symlink inside
+        // canonicalRoot pointing to another directory within the same root is rejected.
+        let lexicalTargetPath = Self.normalizedRealPOSIXPath(standardizedTarget)
+        let lexicalRootPath = Self.normalizedRealPOSIXPath(canonicalRoot)
+        let lexicalPrefix = lexicalRootPath + "/"
+        if lexicalTargetPath.hasPrefix(lexicalPrefix), lexicalTargetPath != lexicalRootPath {
+            let lexicalRelative = String(lexicalTargetPath.dropFirst(lexicalPrefix.count))
+            var lexicalCursor = URL(fileURLWithPath: lexicalRootPath, isDirectory: true)
+            for component in lexicalRelative.split(separator: "/") {
+                lexicalCursor.appendPathComponent(String(component), isDirectory: false)
+                var info = stat()
+                guard lexicalCursor.path.withCString({ Darwin.lstat($0, &info) }) == 0 else {
+                    throw SafePathError.missing
+                }
+                if (info.st_mode & S_IFMT) == S_IFLNK {
+                    throw SafePathError.symbolicLink
+                }
+                guard info.st_dev == expectedDevice else {
+                    throw SafePathError.outsideAllowedRoots
+                }
+            }
+        } else {
+            let resolvedTargetPath = Self.normalizedRealPOSIXPath(standardizedTarget.resolvingSymlinksInPath())
+            if resolvedTargetPath != lexicalTargetPath {
+                throw SafePathError.symbolicLink
+            }
+        }
+
+        let resolved = standardizedTarget.resolvingSymlinksInPath().standardizedFileURL
         let prefix = canonicalRoot.path + "/"
         guard resolved.path.hasPrefix(prefix), resolved.path != canonicalRoot.path else {
             throw SafePathError.outsideAllowedRoots
@@ -1223,6 +1256,59 @@ public struct SafePathPolicy: Sendable {
         return candidates.contains { regularFiles.contains($0) }
     }
 
+    private static func hasAnchoredManifestUpToWorktreeRoot(
+        artifactName: String,
+        parentDir: URL,
+        worktreeRoot: URL
+    ) -> Bool {
+        if AgentWorktreeSlimmer.hasAnchoredManifest(
+            forArtifactDirectoryName: artifactName,
+            startingAt: parentDir,
+            boundedBy: worktreeRoot
+        ) {
+            return true
+        }
+        if let rule = ProjectArtifactManifestRule.rule(forArtifactDirectoryName: artifactName) {
+            let canonicalBound = worktreeRoot.resolvingSymlinksInPath().standardizedFileURL
+            var cursor = parentDir.resolvingSymlinksInPath().standardizedFileURL
+            guard cursor.path == canonicalBound.path || cursor.path.hasPrefix(canonicalBound.path + "/") else {
+                return false
+            }
+            while true {
+                if rule.matchingManifestOnDisk(in: cursor) != nil {
+                    return true
+                }
+                if cursor.path == canonicalBound.path || cursor.path == "/" { break }
+                let next = cursor.deletingLastPathComponent().standardizedFileURL
+                if next.path == cursor.path { break }
+                cursor = next
+            }
+        }
+        return false
+    }
+
+    private static func hasAnchoredManifestCandidates(
+        candidates: [String],
+        startingAt projectRoot: URL,
+        boundedBy worktreeRoot: URL
+    ) -> Bool {
+        let canonicalBound = worktreeRoot.resolvingSymlinksInPath().standardizedFileURL
+        var cursor = projectRoot.resolvingSymlinksInPath().standardizedFileURL
+        guard cursor.path == canonicalBound.path || cursor.path.hasPrefix(canonicalBound.path + "/") else {
+            return false
+        }
+        while true {
+            if verifyManifestOnDisk(in: cursor, candidates: candidates) {
+                return true
+            }
+            if cursor.path == canonicalBound.path || cursor.path == "/" { break }
+            let next = cursor.deletingLastPathComponent().standardizedFileURL
+            if next.path == cursor.path { break }
+            cursor = next
+        }
+        return false
+    }
+
     private func resolvedStaleWorktreeArtifactTarget(_ target: URL) throws -> URL {
         let standardized = target.standardizedFileURL
         let name = standardized.lastPathComponent
@@ -1259,25 +1345,37 @@ public struct SafePathPolicy: Sendable {
             allowedTypes: [S_IFDIR]
         )
 
-        // Check direct manifest-anchored build artifact directory (.build, target, node_modules, etc.)
-        if let rule = ProjectArtifactManifestRule.rule(forArtifactDirectoryName: name) {
-            let projectRoot = resolved.deletingLastPathComponent()
-            guard projectRoot.path == matchedRoot.path || projectRoot.path.hasPrefix(matchedRoot.path + "/"),
-                  rule.matchingManifestOnDisk(in: projectRoot) != nil else {
-                throw SafePathError.outsideAllowedRoots
-            }
+        // Require the target to sit strictly inside an actual Git worktree/repository root
+        // (never allowing the repository root itself or `.git` to be trashed).
+        let parentDir = resolved.deletingLastPathComponent().standardizedFileURL
+        let gitInfo = ProjectArtifactScanner.locateGitRepository(for: parentDir, boundedBy: matchedRoot)
+        guard let repoRoot = gitInfo.repoRoot?.resolvingSymlinksInPath().standardizedFileURL,
+              resolved.path != repoRoot.path,
+              resolved.path.hasPrefix(repoRoot.path + "/") else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        // Check shared worktree manifest rules (`.build`, `target`, `node_modules`, `.turbo`,
+        // `.next`, `.pytest_cache`, `out`, `venv`, `.venv`, etc.) walking up to `repoRoot`.
+        if Self.hasAnchoredManifestUpToWorktreeRoot(
+            artifactName: name,
+            parentDir: parentDir,
+            worktreeRoot: repoRoot
+        ) {
             return resolved
         }
 
-        // Check nested cache suffixes (.turbo/cache, .next/cache, node_modules/.vite, etc.)
+        // Check nested cache suffixes (`.turbo/cache`, `.next/cache`, `node_modules/.vite`, etc.)
         for entry in Self.allowedStaleWorktreeNestedCacheSuffixes where resolved.path.hasSuffix(entry.suffix) {
             let projectPath = String(resolved.path.dropLast(entry.suffix.count))
             let projectRoot = URL(fileURLWithPath: projectPath, isDirectory: true).standardizedFileURL
-            guard projectRoot.path == matchedRoot.path || projectRoot.path.hasPrefix(matchedRoot.path + "/"),
-                  Self.verifyManifestOnDisk(in: projectRoot, candidates: entry.manifests) else {
-                throw SafePathError.outsideAllowedRoots
+            if Self.hasAnchoredManifestCandidates(
+                candidates: entry.manifests,
+                startingAt: projectRoot,
+                boundedBy: repoRoot
+            ) {
+                return resolved
             }
-            return resolved
         }
 
         throw SafePathError.outsideAllowedRoots
@@ -1306,42 +1404,61 @@ public struct SafePathPolicy: Sendable {
             return false
         }
 
-        if let rule = ProjectArtifactManifestRule.rule(forArtifactDirectoryName: name) {
-            return rule.matchingManifestOnDisk(in: resolvedParent) != nil
+        let gitInfo = ProjectArtifactScanner.locateGitRepository(for: resolvedParent, boundedBy: matchedRoot)
+        guard let repoRoot = gitInfo.repoRoot?.resolvingSymlinksInPath().standardizedFileURL else {
+            return false
+        }
+        let reconstructedURL = resolvedParent.appendingPathComponent(name, isDirectory: true).standardizedFileURL
+        guard reconstructedURL.path != repoRoot.path,
+              reconstructedURL.path.hasPrefix(repoRoot.path + "/") else {
+            return false
         }
 
-        let reconstructedPath = resolvedParent.appendingPathComponent(name, isDirectory: true).path
+        if Self.hasAnchoredManifestUpToWorktreeRoot(
+            artifactName: name,
+            parentDir: resolvedParent,
+            worktreeRoot: repoRoot
+        ) {
+            return true
+        }
+
+        let reconstructedPath = reconstructedURL.path
         for entry in Self.allowedStaleWorktreeNestedCacheSuffixes where reconstructedPath.hasSuffix(entry.suffix) {
             let projectPath = String(reconstructedPath.dropLast(entry.suffix.count))
             let projectRoot = URL(fileURLWithPath: projectPath, isDirectory: true).standardizedFileURL
-            if (projectRoot.path == matchedRoot.path || projectRoot.path.hasPrefix(matchedRoot.path + "/")),
-               Self.verifyManifestOnDisk(in: projectRoot, candidates: entry.manifests) {
+            if Self.hasAnchoredManifestCandidates(
+                candidates: entry.manifests,
+                startingAt: projectRoot,
+                boundedBy: repoRoot
+            ) {
                 return true
             }
         }
         return false
     }
 
-    private static let containerVirtualDiskRootChains: [[String]] = [
-        ["Library", "Containers", "com.docker.docker", "Data", "vms"],
-        [".orbstack", "data"],
-        [".colima"],
-        [".lima"],
-        [".local", "share", "containers", "podman", "machine"],
-        ["Library", "Application Support", "com.apple.container"]
-    ]
-
     private func resolvedContainerVirtualDiskTarget(_ target: URL) throws -> URL {
         var lastError: Error = SafePathError.outsideAllowedRoots
-        for chain in Self.containerVirtualDiskRootChains {
+        for engine in ContainerEngineKind.allCases {
             do {
-                let (root, dev) = try homeDeviceAndChain(components: chain)
-                return try verifyStrictDescendantNoSymlinks(
+                let (root, dev) = try homeDeviceAndChain(components: engine.storageRootComponents)
+                let resolved = try verifyStrictDescendantNoSymlinks(
                     target,
                     underCanonicalRoot: root,
                     expectedDevice: dev,
-                    allowedTypes: [S_IFREG, S_IFDIR]
+                    allowedTypes: [S_IFREG]
                 )
+                let prefix = root.path + "/"
+                guard resolved.path.hasPrefix(prefix) else {
+                    throw SafePathError.outsideAllowedRoots
+                }
+                let relativeComponents = String(resolved.path.dropFirst(prefix.count))
+                    .split(separator: "/")
+                    .map(String.init)
+                guard engine.isValidVirtualDiskRelativeComponents(relativeComponents) else {
+                    throw SafePathError.outsideAllowedRoots
+                }
+                return resolved
             } catch let err as SafePathError where err == .symbolicLink {
                 throw err
             } catch {
@@ -1355,12 +1472,29 @@ public struct SafePathPolicy: Sendable {
         _ source: URL,
         resolvedParent: URL
     ) -> Bool {
-        for chain in Self.containerVirtualDiskRootChains {
-            guard let (root, dev) = try? homeDeviceAndChain(components: chain) else { continue }
-            if verifyExistingParentChainUnderRoot(resolvedParent: resolvedParent, canonicalRoot: root, expectedDevice: dev),
-               !source.lastPathComponent.isEmpty,
-               source.lastPathComponent != ".",
-               source.lastPathComponent != ".." {
+        let leaf = source.lastPathComponent
+        guard !leaf.isEmpty, leaf != ".", leaf != ".." else { return false }
+        for engine in ContainerEngineKind.allCases {
+            guard let (root, dev) = try? homeDeviceAndChain(components: engine.storageRootComponents) else {
+                continue
+            }
+            guard verifyExistingParentChainUnderRoot(
+                resolvedParent: resolvedParent,
+                canonicalRoot: root,
+                expectedDevice: dev
+            ) else {
+                continue
+            }
+            var relativeComponents: [String] = []
+            if resolvedParent.path != root.path {
+                let prefix = root.path + "/"
+                guard resolvedParent.path.hasPrefix(prefix) else { continue }
+                relativeComponents = String(resolvedParent.path.dropFirst(prefix.count))
+                    .split(separator: "/")
+                    .map(String.init)
+            }
+            relativeComponents.append(leaf)
+            if engine.isValidVirtualDiskRelativeComponents(relativeComponents) {
                 return true
             }
         }

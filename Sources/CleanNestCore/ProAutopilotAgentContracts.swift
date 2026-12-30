@@ -268,6 +268,8 @@ public struct PendingAgentOptimizationItem: Codable, Equatable, Identifiable, Se
     public let displayLocation: String
     public let targetPath: String?
     public let modelFamilyKey: String?
+    public let associatedProject: String?
+    public let containerEngineRawValue: String?
     public let estimatedBytes: Int64
     public let executionMode: ProCandidateExecutionMode
     public let rationale: String
@@ -286,6 +288,8 @@ public struct PendingAgentOptimizationItem: Codable, Equatable, Identifiable, Se
         displayLocation: String,
         targetPath: String?,
         modelFamilyKey: String? = nil,
+        associatedProject: String? = nil,
+        containerEngineRawValue: String? = nil,
         estimatedBytes: Int64,
         executionMode: ProCandidateExecutionMode,
         rationale: String,
@@ -303,6 +307,8 @@ public struct PendingAgentOptimizationItem: Codable, Equatable, Identifiable, Se
         self.displayLocation = displayLocation
         self.targetPath = targetPath
         self.modelFamilyKey = modelFamilyKey
+        self.associatedProject = associatedProject
+        self.containerEngineRawValue = containerEngineRawValue
         self.estimatedBytes = max(0, estimatedBytes)
         self.executionMode = executionMode
         self.rationale = rationale
@@ -379,6 +385,9 @@ public struct DeferredCleanupQueueItem: Codable, Equatable, Identifiable, Sendab
     public let domain: ProAutopilotDomain
     public let path: String
     public let displayName: String
+    public let modelFamilyKey: String?
+    public let associatedProject: String?
+    public let containerEngineRawValue: String?
     public let allocatedBytes: Int64
     public let expectedDeviceID: UInt64
     public let expectedInode: UInt64
@@ -401,6 +410,9 @@ public struct DeferredCleanupQueueItem: Codable, Equatable, Identifiable, Sendab
         domain: ProAutopilotDomain,
         path: String,
         displayName: String,
+        modelFamilyKey: String? = nil,
+        associatedProject: String? = nil,
+        containerEngineRawValue: String? = nil,
         allocatedBytes: Int64,
         expectedDeviceID: UInt64,
         expectedInode: UInt64,
@@ -422,6 +434,9 @@ public struct DeferredCleanupQueueItem: Codable, Equatable, Identifiable, Sendab
         self.domain = domain
         self.path = URL(fileURLWithPath: path).standardizedFileURL.path
         self.displayName = displayName
+        self.modelFamilyKey = modelFamilyKey
+        self.associatedProject = associatedProject
+        self.containerEngineRawValue = containerEngineRawValue
         self.allocatedBytes = max(0, allocatedBytes)
         self.expectedDeviceID = expectedDeviceID
         self.expectedInode = expectedInode

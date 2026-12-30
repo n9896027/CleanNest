@@ -36,6 +36,7 @@ public struct ProInternalCandidateRecord: Sendable {
     public let displayLocation: String
     public let targetPath: String?
     public let modelFamilyKey: String?
+    public let containerEngine: ContainerEngineKind?
     public let estimatedBytes: Int64
     public let activeLocks: [ProCandidateActiveLock]
     public let idleDays: Int?
@@ -53,6 +54,7 @@ public struct ProInternalCandidateRecord: Sendable {
         displayLocation: String,
         targetPath: String? = nil,
         modelFamilyKey: String? = nil,
+        containerEngine: ContainerEngineKind? = nil,
         estimatedBytes: Int64,
         activeLocks: [ProCandidateActiveLock] = [],
         idleDays: Int? = nil,
@@ -69,6 +71,7 @@ public struct ProInternalCandidateRecord: Sendable {
         self.displayLocation = displayLocation
         self.targetPath = targetPath.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
         self.modelFamilyKey = modelFamilyKey
+        self.containerEngine = containerEngine
         self.estimatedBytes = max(0, estimatedBytes)
         self.activeLocks = activeLocks
         self.idleDays = idleDays
@@ -161,6 +164,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
     public typealias TrashExecutor = @Sendable (URL) async -> TrashOutcome
     public typealias DomainTrashExecutor = @Sendable (URL, ProAutopilotDomain) async -> TrashOutcome
     public typealias GitStatusProvider = @Sendable (URL) async -> ProjectGitWorktreeStatus
+    public typealias RunningContainerEnginesProvider = @Sendable () -> Set<ContainerEngineKind>
     public typealias GentleProcessTerminator = @Sendable (ProProcessBindingIdentity) -> Bool
     public typealias LiveProcessIdentityProbe = @Sendable (Int32) -> ProProcessBindingIdentity?
     public typealias FreeDiskBytesProvider = @Sendable () -> Int64
@@ -190,6 +194,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
     private let openFilesProvider: OpenFilesProvider
     private let domainTrashExecutor: DomainTrashExecutor
     private let gitStatusProvider: GitStatusProvider
+    private let runningContainerEnginesProvider: RunningContainerEnginesProvider
     private let gentleTerminator: GentleProcessTerminator
     private let liveProcessProbe: LiveProcessIdentityProbe
     private let freeDiskBytesProvider: FreeDiskBytesProvider
@@ -216,9 +221,11 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         trashExecutor: TrashExecutor? = nil,
         domainTrashExecutor: DomainTrashExecutor? = nil,
         gitStatusProvider: GitStatusProvider? = nil,
+        runningContainerEnginesProvider: RunningContainerEnginesProvider? = nil,
         gentleTerminator: GentleProcessTerminator? = nil,
         liveProcessProbe: LiveProcessIdentityProbe? = nil,
         freeDiskBytesProvider: FreeDiskBytesProvider? = nil,
+        dormantModelMinimumBytes: Int64 = 200_000_000,
         clock: @escaping ClockProvider = { Date() }
     ) {
         let stdHome = homeDirectory.standardizedFileURL
@@ -245,6 +252,11 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
             await ProjectArtifactScanner.defaultReadOnlyGitStatusProbe(repoRoot)
         }
         self.gitStatusProvider = resolvedGitStatusProvider
+
+        let resolvedRunningContainerEnginesProvider: RunningContainerEnginesProvider = runningContainerEnginesProvider ?? {
+            ContainerSimulatorAuditor.activeRunningEngines()
+        }
+        self.runningContainerEnginesProvider = resolvedRunningContainerEnginesProvider
 
         let resolvedDomainTrashExecutor: DomainTrashExecutor
         if let domainTrashExecutor {
@@ -287,12 +299,14 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         self.deferredQueue = deferredQueue ?? DeferredCleanupQueueService(
             ledgerURL: ledgerURL,
             homeDirectory: stdHome,
+            preferenceStore: preferenceStore,
             customDarwinUserRoot: stdDarwinRoot,
             authorizedWorkspaceRoots: stdWorkspaces,
             isolatedTrashDirectory: stdIsolatedTrash,
             openFilesProvider: resolvedOpenFilesProvider,
             domainTrashExecutor: resolvedDomainTrashExecutor,
-            gitStatusProvider: resolvedGitStatusProvider
+            gitStatusProvider: resolvedGitStatusProvider,
+            runningContainerEnginesProvider: resolvedRunningContainerEnginesProvider
         )
         self.gentleTerminator = gentleTerminator ?? { identity in
             // Strictly SIGTERM only (`allowForceKill == false`).
@@ -313,7 +327,10 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 customDarwinUserRoot: stdDarwinRoot,
                 authorizedWorkspaceRoots: stdWorkspaces,
                 domains: domains,
-                openFilesProvider: resolvedOpenFilesProvider
+                openFilesProvider: resolvedOpenFilesProvider,
+                runningContainerEnginesProvider: resolvedRunningContainerEnginesProvider,
+                dormantModelMinimumBytes: dormantModelMinimumBytes,
+                now: clock()
             )
         }
     }
@@ -471,8 +488,15 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         }
 
         let now = clock()
-        let ledger = preferenceStore.load(mergingEvolutionMemory: true)
+        let ledger = preferenceStore.loadEffectiveLedger()
         let openPaths = await openFilesProvider()
+        var cachedRunningContainerEngines: Set<ContainerEngineKind>?
+        func liveRunningContainerEngines() -> Set<ContainerEngineKind> {
+            if let existing = cachedRunningContainerEngines { return existing }
+            let fetched = runningContainerEnginesProvider()
+            cachedRunningContainerEngines = fetched
+            return fetched
+        }
         let planID = "plan_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))"
         let transactionID = "tx_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))"
 
@@ -591,6 +615,40 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 continue
             }
 
+            // Gate 4c: Live running container engine check for `.containerVirtualDisk`.
+            var effectiveActiveLocks = candidate.activeLocks
+            let resolvedContainerEngine: ContainerEngineKind? = candidate.domain == .containerVirtualDisk
+                ? (candidate.containerEngine
+                    ?? candidate.targetPath.flatMap {
+                        ContainerEngineKind.matchingEngine(for: URL(fileURLWithPath: $0), homeDirectory: homeDirectory)
+                    })
+                : nil
+            if candidate.domain == .containerVirtualDisk {
+                let activeEngines = liveRunningContainerEngines()
+                let isEngineRunning: Bool = {
+                    if let resolvedContainerEngine {
+                        return activeEngines.contains(resolvedContainerEngine)
+                    }
+                    return !activeEngines.isEmpty
+                }()
+                if isEngineRunning {
+                    let engineName = resolvedContainerEngine?.displayName ?? "Container Engine"
+                    if !effectiveActiveLocks.contains(where: { $0.processName == engineName }) {
+                        effectiveActiveLocks.append(ProCandidateActiveLock(processName: engineName, openHandleCount: 1))
+                    }
+                    if action.executionMode == .now {
+                        outcomes.append(ProActionExecutionOutcome(
+                            candidateToken: action.candidateToken,
+                            domain: candidate.domain,
+                            displayName: candidate.displayName,
+                            status: .skippedLocked,
+                            detail: "container_engine_running: \(engineName) is currently running; stop it or re-submit with defer_until_unlocked"
+                        ))
+                        continue
+                    }
+                }
+            }
+
             // Route Tier 1 OR un-authorized Tier 0 to native GUI confirmation card.
             let canAutoExecuteTier0 = candidate.tier == .tier0Auto && ledger.isTier0DomainAuthorized(candidate.domain)
             if !canAutoExecuteTier0 {
@@ -602,6 +660,8 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                     displayLocation: candidate.displayLocation,
                     targetPath: candidate.targetPath,
                     modelFamilyKey: candidate.modelFamilyKey,
+                    associatedProject: candidate.associatedProject,
+                    containerEngineRawValue: resolvedContainerEngine?.rawValue,
                     estimatedBytes: candidate.estimatedBytes,
                     executionMode: action.executionMode,
                     rationale: action.rationale,
@@ -609,7 +669,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                     expectedInode: candidate.fileIdentity?.fileID,
                     expectedMtimeSeconds: candidate.fileIdentity?.modificationSeconds,
                     expectedMtimeNanoseconds: candidate.fileIdentity?.modificationNanoseconds,
-                    activeLocks: candidate.activeLocks
+                    activeLocks: effectiveActiveLocks
                 )
                 pendingTier1Items.append(item)
                 outcomes.append(ProActionExecutionOutcome(
@@ -661,17 +721,20 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
             }
 
             let isLockedByOpenFiles = IdleStorageProbe.containsOpenFile(liveOpenPaths, matchingPath: targetPath)
-                || !candidate.activeLocks.isEmpty
+                || !effectiveActiveLocks.isEmpty
 
             if isLockedByOpenFiles {
                 if action.executionMode == .deferUntilUnlocked {
-                    let blocker = candidate.activeLocks.first
+                    let blocker = effectiveActiveLocks.first
                     let deferred = DeferredCleanupQueueItem(
                         transactionID: transactionID,
                         planID: planID,
                         domain: candidate.domain,
                         path: targetPath,
                         displayName: candidate.displayName,
+                        modelFamilyKey: candidate.modelFamilyKey,
+                        associatedProject: candidate.associatedProject,
+                        containerEngineRawValue: resolvedContainerEngine?.rawValue,
                         allocatedBytes: candidate.estimatedBytes,
                         expectedDeviceID: identity.deviceID,
                         expectedInode: identity.fileID,
@@ -961,10 +1024,19 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 return .failure(code: "unknown_token", message: "target_token is unknown or expired")
             }
             do {
+                let resolvedGitRoot: String? = issued.candidate.domain == .staleWorktree
+                    ? issued.candidate.targetPath.flatMap { resolveGitRepositoryRootForShield(targetPath: $0) }
+                    : nil
+                let shieldPathPrefix: String? = (issued.candidate.domain == .staleWorktree && resolvedGitRoot != nil)
+                    ? nil
+                    : issued.candidate.targetPath
+                let shieldGitRepoRoot: String? = issued.candidate.domain == .staleWorktree
+                    ? (resolvedGitRoot ?? issued.candidate.targetPath)
+                    : nil
                 let updated = try preferenceStore.addShieldFromMCP(
-                    pathPrefix: issued.candidate.targetPath,
+                    pathPrefix: shieldPathPrefix,
                     modelFamilyKey: issued.candidate.modelFamilyKey,
-                    gitRepoRoot: issued.candidate.domain == .staleWorktree ? issued.candidate.targetPath : nil,
+                    gitRepoRoot: shieldGitRepoRoot,
                     now: clock()
                 )
                 return .success(.object([
@@ -1024,18 +1096,35 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         }
 
         let now = clock()
-        let ledger = preferenceStore.load(mergingEvolutionMemory: true)
+        let ledger = preferenceStore.loadEffectiveLedger()
         let openPaths = await openFilesProvider()
+        let runningContainerEngines: Set<ContainerEngineKind>? = plan.items.contains(where: { $0.domain == .containerVirtualDisk })
+            ? runningContainerEnginesProvider()
+            : nil
         let txID = plan.transactionID ?? "tx_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))"
         let freeBefore = freeDiskBytesProvider()
 
-        var newOutcomes = plan.executedOutcomes.filter { $0.status != .pendingUserConfirmation }
+        let currentItemTokens = Set(plan.items.map(\.candidateToken))
+        var newOutcomes = plan.executedOutcomes.filter { outcome in
+            if outcome.status == .pendingUserConfirmation { return false }
+            if outcome.status == .skippedProbeUnavailable && currentItemTokens.contains(outcome.candidateToken) {
+                return false
+            }
+            return true
+        }
+        var approvalOutcomes: [ProActionExecutionOutcome] = []
         var approvedCandidates: [(CleanupCandidate, PendingAgentOptimizationItem)] = []
+        var newlyDeferredCount = 0
         var trashedBytes: Int64 = plan.reconciliation?.trashedAllocatedBytes ?? 0
+
+        func recordApprovalOutcome(_ outcome: ProActionExecutionOutcome) {
+            newOutcomes.append(outcome)
+            approvalOutcomes.append(outcome)
+        }
 
         for item in plan.items {
             if excludedItemIDs.contains(item.id) {
-                newOutcomes.append(ProActionExecutionOutcome(
+                recordApprovalOutcome(ProActionExecutionOutcome(
                     candidateToken: item.candidateToken,
                     domain: item.domain,
                     displayName: item.displayName,
@@ -1045,7 +1134,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 continue
             }
             if let path = item.targetPath, ledger.isPathProtected(path) {
-                newOutcomes.append(ProActionExecutionOutcome(
+                recordApprovalOutcome(ProActionExecutionOutcome(
                     candidateToken: item.candidateToken,
                     domain: item.domain,
                     displayName: item.displayName,
@@ -1055,7 +1144,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 continue
             }
             if let family = item.modelFamilyKey, ledger.isModelFamilyProtected(family) {
-                newOutcomes.append(ProActionExecutionOutcome(
+                recordApprovalOutcome(ProActionExecutionOutcome(
                     candidateToken: item.candidateToken,
                     domain: item.domain,
                     displayName: item.displayName,
@@ -1065,7 +1154,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 continue
             }
             guard let targetPath = item.targetPath else {
-                newOutcomes.append(ProActionExecutionOutcome(
+                recordApprovalOutcome(ProActionExecutionOutcome(
                     candidateToken: item.candidateToken,
                     domain: item.domain,
                     displayName: item.displayName,
@@ -1083,7 +1172,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                   let liveID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false),
                   liveID.deviceID == dev, liveID.fileID == ino,
                   liveID.modificationSeconds == sec, liveID.modificationNanoseconds == nsec else {
-                newOutcomes.append(ProActionExecutionOutcome(
+                recordApprovalOutcome(ProActionExecutionOutcome(
                     candidateToken: item.candidateToken,
                     domain: item.domain,
                     displayName: item.displayName,
@@ -1097,9 +1186,9 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
             if let gitBlock = await checkGitPreflightBlock(
                 targetPath: targetPath,
                 domain: item.domain,
-                associatedProject: nil
+                associatedProject: item.associatedProject
             ) {
-                newOutcomes.append(ProActionExecutionOutcome(
+                recordApprovalOutcome(ProActionExecutionOutcome(
                     candidateToken: item.candidateToken,
                     domain: item.domain,
                     displayName: item.displayName,
@@ -1109,9 +1198,77 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 continue
             }
 
+            // Gate 4c: Live running container engine lock verification before approval execution.
+            let owningContainerEngine: ContainerEngineKind? = item.domain == .containerVirtualDisk
+                ? (item.containerEngineRawValue.flatMap(ContainerEngineKind.init(rawValue:))
+                    ?? ContainerEngineKind.matchingEngine(for: url, homeDirectory: homeDirectory))
+                : nil
+            if item.domain == .containerVirtualDisk, let activeEngines = runningContainerEngines {
+                let isEngineRunning: Bool = {
+                    if let owningContainerEngine {
+                        return activeEngines.contains(owningContainerEngine)
+                    }
+                    return !activeEngines.isEmpty
+                }()
+                if isEngineRunning {
+                    let engineName = owningContainerEngine?.displayName ?? "Container Engine"
+                    if item.executionMode == .deferUntilUnlocked {
+                        let deferred = DeferredCleanupQueueItem(
+                            transactionID: txID,
+                            planID: plan.id,
+                            domain: item.domain,
+                            path: targetPath,
+                            displayName: item.displayName,
+                            modelFamilyKey: item.modelFamilyKey,
+                            associatedProject: item.associatedProject,
+                            containerEngineRawValue: owningContainerEngine?.rawValue,
+                            allocatedBytes: item.estimatedBytes,
+                            expectedDeviceID: dev,
+                            expectedInode: ino,
+                            expectedMtimeSeconds: sec,
+                            expectedMtimeNanoseconds: nsec,
+                            blockingProcessName: item.activeLocks.first?.processName ?? engineName,
+                            blockingPID: item.activeLocks.first?.processID,
+                            blockingBundleIdentifier: item.activeLocks.first?.bundleIdentifier,
+                            createdAt: now
+                        )
+                        if (try? deferredQueue.enqueue(deferred)) != nil {
+                            plan.deferredItemIDs.append(deferred.id)
+                            newlyDeferredCount += 1
+                            recordApprovalOutcome(ProActionExecutionOutcome(
+                                candidateToken: item.candidateToken,
+                                domain: item.domain,
+                                displayName: item.displayName,
+                                status: .queuedUntilExit,
+                                bytesAffected: item.estimatedBytes,
+                                deferredItemID: deferred.id,
+                                detail: "container_engine_running: \(engineName) is running; queued until unlocked"
+                            ))
+                        } else {
+                            recordApprovalOutcome(ProActionExecutionOutcome(
+                                candidateToken: item.candidateToken,
+                                domain: item.domain,
+                                displayName: item.displayName,
+                                status: .failed,
+                                detail: "Failed to persist deferred cleanup queue item"
+                            ))
+                        }
+                    } else {
+                        recordApprovalOutcome(ProActionExecutionOutcome(
+                            candidateToken: item.candidateToken,
+                            domain: item.domain,
+                            displayName: item.displayName,
+                            status: .skippedLocked,
+                            detail: "container_engine_running: \(engineName) is currently running at approval time; skipped safely"
+                        ))
+                    }
+                    continue
+                }
+            }
+
             // Gate 5: Fail-closed if lsof open-file probe is unavailable.
             guard let liveOpenPaths = openPaths else {
-                newOutcomes.append(ProActionExecutionOutcome(
+                recordApprovalOutcome(ProActionExecutionOutcome(
                     candidateToken: item.candidateToken,
                     domain: item.domain,
                     displayName: item.displayName,
@@ -1130,6 +1287,9 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                         domain: item.domain,
                         path: targetPath,
                         displayName: item.displayName,
+                        modelFamilyKey: item.modelFamilyKey,
+                        associatedProject: item.associatedProject,
+                        containerEngineRawValue: owningContainerEngine?.rawValue,
                         allocatedBytes: item.estimatedBytes,
                         expectedDeviceID: dev,
                         expectedInode: ino,
@@ -1142,7 +1302,8 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                     )
                     if (try? deferredQueue.enqueue(deferred)) != nil {
                         plan.deferredItemIDs.append(deferred.id)
-                        newOutcomes.append(ProActionExecutionOutcome(
+                        newlyDeferredCount += 1
+                        recordApprovalOutcome(ProActionExecutionOutcome(
                             candidateToken: item.candidateToken,
                             domain: item.domain,
                             displayName: item.displayName,
@@ -1152,7 +1313,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                             detail: "Queued for exit-triggered cleanup after approval"
                         ))
                     } else {
-                        newOutcomes.append(ProActionExecutionOutcome(
+                        recordApprovalOutcome(ProActionExecutionOutcome(
                             candidateToken: item.candidateToken,
                             domain: item.domain,
                             displayName: item.displayName,
@@ -1161,7 +1322,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                         ))
                     }
                 } else {
-                    newOutcomes.append(ProActionExecutionOutcome(
+                    recordApprovalOutcome(ProActionExecutionOutcome(
                         candidateToken: item.candidateToken,
                         domain: item.domain,
                         displayName: item.displayName,
@@ -1211,7 +1372,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
             approvedTrashOutcomes.append(outcome)
             if outcome.succeeded {
                 trashedBytes += item.estimatedBytes
-                newOutcomes.append(ProActionExecutionOutcome(
+                recordApprovalOutcome(ProActionExecutionOutcome(
                     candidateToken: item.candidateToken,
                     domain: item.domain,
                     displayName: item.displayName,
@@ -1220,7 +1381,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                     detail: "Approved by user and moved to Trash"
                 ))
             } else {
-                newOutcomes.append(ProActionExecutionOutcome(
+                recordApprovalOutcome(ProActionExecutionOutcome(
                     candidateToken: item.candidateToken,
                     domain: item.domain,
                     displayName: item.displayName,
@@ -1248,7 +1409,17 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
             immediateAPFSFreeDeltaBytes: max(0, freeAfter - freeBefore),
             apfsPurgeableAndSnapshotsNote: "已按用户确认执行并记录事务 \(txID)，清空废纸篓前随时可原位还原。"
         )
-        plan.status = excludedItemIDs.isEmpty ? .approved : .partiallyApproved
+        let allApprovalItemsProbeUnavailable = !approvalOutcomes.isEmpty
+            && approvalOutcomes.allSatisfy { $0.status == .skippedProbeUnavailable }
+            && approvedCandidates.isEmpty
+            && newlyDeferredCount == 0
+        if allApprovalItemsProbeUnavailable {
+            plan.status = .pendingUserConfirmation
+            plan.diagnostic = "lsof_probe_unavailable: approval kept pending for retry because open-file probe was transiently unavailable."
+        } else {
+            plan.status = excludedItemIDs.isEmpty ? .approved : .partiallyApproved
+            plan.diagnostic = nil
+        }
         plan.updatedAt = now
         planStore.upsert(plan)
         return plan
@@ -1262,8 +1433,13 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
               let item = plan.items.first(where: { $0.id == itemID }) else {
             throw ProAutopilotIPCError.protocolViolation("Pending plan item not found")
         }
+        let resolvedGitRoot = item.domain == .staleWorktree
+            ? item.targetPath.flatMap { resolveGitRepositoryRootForShield(targetPath: $0) }
+            : nil
         let updatedLedger = try preferenceStore.mutateGUI { ledger in
-            if let path = item.targetPath {
+            if let resolvedGitRoot {
+                ledger.addGitRepoShield(resolvedGitRoot)
+            } else if let path = item.targetPath {
                 ledger.addPathShield(path)
             }
             if let family = item.modelFamilyKey {
@@ -1287,6 +1463,17 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         plan.updatedAt = clock()
         planStore.upsert(plan)
         return updatedLedger
+    }
+
+    private func resolveGitRepositoryRootForShield(targetPath: String) -> String? {
+        let targetURL = URL(fileURLWithPath: targetPath).standardizedFileURL
+        let parentDir = targetURL.deletingLastPathComponent()
+        let resolvedParent = parentDir.resolvingSymlinksInPath().standardizedFileURL.path
+        let boundRoot = authorizedWorkspaceRoots.first(where: {
+            let canon = $0.resolvingSymlinksInPath().standardizedFileURL.path
+            return resolvedParent == canon || resolvedParent.hasPrefix(canon + "/")
+        }) ?? homeDirectory
+        return ProjectArtifactScanner.locateGitRepository(for: parentDir, boundedBy: boundRoot).repoRoot?.path
     }
 
     private func checkGitPreflightBlock(
@@ -1423,9 +1610,18 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         customDarwinUserRoot: URL? = nil,
         authorizedWorkspaceRoots: [URL] = [],
         domains: Set<ProAutopilotDomain>? = nil,
-        openFilesProvider: OpenFilesProvider = { await IdleStorageProbe.openPaths() }
+        openFilesProvider: OpenFilesProvider = { await IdleStorageProbe.openPaths() },
+        runningContainerEnginesProvider: RunningContainerEnginesProvider = {
+            ContainerSimulatorAuditor.activeRunningEngines()
+        },
+        dormantModelMinimumBytes: Int64 = 200_000_000,
+        now: Date = Date()
     ) async -> [ProInternalCandidateRecord] {
         var results: [ProInternalCandidateRecord] = []
+        let policy = SafePathPolicy(
+            homeDirectory: homeDirectory,
+            optedInWorkspaceRoots: authorizedWorkspaceRoots
+        )
         let wants: (ProAutopilotDomain) -> Bool = { domain in
             domains == nil || domains!.contains(domain)
         }
@@ -1539,16 +1735,19 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
             let ledger = LocalModelStorageInspector().inspect(
                 homeDirectory: homeDirectory,
                 runtimeSnapshot: runtime,
-                openFilePaths: openPaths ?? []
+                openFilePaths: openPaths ?? [],
+                now: now
             )
             if wants(.dormantModelWeight) {
-                for entry in ledger.entries where !entry.isLocked && entry.exclusiveBytes >= 200_000_000 {
+                for entry in ledger.entries where entry.source != .ollama && !entry.isLocked && entry.exclusiveBytes >= dormantModelMinimumBytes {
                     guard let loc = entry.locationPath else { continue }
                     let url = URL(fileURLWithPath: loc).standardizedFileURL
-                    guard let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
+                    // Ensure strict symmetry with execution/restore SafePathPolicy rules.
+                    guard (try? policy.resolvedProAutopilotTarget(url, domain: .dormantModelWeight, now: now)) != nil,
+                          let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
                         continue
                     }
-                    let idle = entry.modifiedAt.map { max(0, Int(Date().timeIntervalSince($0) / 86_400)) }
+                    let idle = entry.modifiedAt.map { max(0, Int(now.timeIntervalSince($0) / 86_400)) }
                     results.append(ProInternalCandidateRecord(
                         domain: .dormantModelWeight,
                         displayName: entry.displayName,
@@ -1584,13 +1783,20 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 }
             }
             if wants(.orphanModelBlob) {
-                for blob in ledger.orphanBlobs where blob.isPartialDownload && blob.allocatedBytes > 0 {
+                for blob in ledger.orphanBlobs where blob.allocatedBytes > 0 {
+                    guard LocalModelStorageInspector.evaluatePartialBlobEligibility(
+                        blob,
+                        ollamaGraphIsComplete: ledger.ollamaGraphIsComplete,
+                        now: now
+                    ) == .eligibleForTrash else {
+                        continue
+                    }
                     guard let rawPath = blob.filePath else { continue }
                     let url = URL(fileURLWithPath: rawPath).standardizedFileURL
                     guard let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
                         continue
                     }
-                    let idle = blob.modifiedAt.map { max(0, Int(Date().timeIntervalSince($0) / 86_400)) }
+                    let idle = blob.modifiedAt.map { max(0, Int(now.timeIntervalSince($0) / 86_400)) }
                     results.append(ProInternalCandidateRecord(
                         domain: .orphanModelBlob,
                         displayName: blob.fileName,
@@ -1603,7 +1809,9 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                         fileIdentity: fileID
                     ))
                 }
-                if let review = ledger.cacheReview {
+                // Fail-closed: when lsof probe failed (`openPaths == nil`), skip orphanedHubBlobs
+                // discovery so potentially active Hugging Face downloads are never surfaced.
+                if openPaths != nil, let review = ledger.cacheReview {
                     for hubItem in review.orphanedHubBlobs where hubItem.allocatedBytes > 0 {
                         let expandedPath: String
                         if hubItem.displayLocation.hasPrefix("~/") {
@@ -1685,10 +1893,11 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 workspaceRoots: authorizedWorkspaceRoots.isEmpty ? nil : authorizedWorkspaceRoots,
                 openFileProbe: { openPaths }
             )
-            let artifacts = await slimmer.scan()
+            let artifacts = await slimmer.scan(now: now)
             for artifact in artifacts where artifact.allocatedBytes > 0 {
                 let url = artifact.directory.standardizedFileURL
-                guard let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
+                guard (try? policy.resolvedProAutopilotTarget(url, domain: .staleWorktree, now: now)) != nil,
+                      let fileID = try? CleanupExecutionIdentity.capture(at: url, allowSymbolicLink: false) else {
                     continue
                 }
                 results.append(ProInternalCandidateRecord(
@@ -1706,26 +1915,32 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         }
 
         if wants(.containerVirtualDisk) {
-            let audit = await ContainerSimulatorAuditor(homeDirectory: homeDirectory).audit()
-            for disk in audit.virtualDisks where disk.exists && disk.allocatedBytes > 0 {
-                let diskRoot = URL(fileURLWithPath: disk.path).standardizedFileURL
-                if let targetURL = locatePrimaryContainerDiskEntry(under: diskRoot),
-                   let fileID = try? CleanupExecutionIdentity.capture(at: targetURL, allowSymbolicLink: false) {
-                    var locks = activeLocksForPath(targetURL.path)
-                    if disk.isEngineRunning && locks.isEmpty {
+            let runningEngines = runningContainerEnginesProvider()
+            for engine in ContainerEngineKind.allCases {
+                let diskFiles = engine.locateVirtualDiskFiles(homeDirectory: homeDirectory)
+                for diskFile in diskFiles where diskFile.allocatedBytes > 0 {
+                    guard (try? policy.resolvedProAutopilotTarget(diskFile.url, domain: .containerVirtualDisk, now: now)) != nil,
+                          let fileID = try? CleanupExecutionIdentity.capture(at: diskFile.url, allowSymbolicLink: false) else {
+                        continue
+                    }
+                    var locks = activeLocksForPath(diskFile.url.path)
+                    if runningEngines.contains(engine),
+                       !locks.contains(where: { $0.processName == engine.displayName }) {
                         locks.append(ProCandidateActiveLock(
-                            processName: disk.engine.displayName,
+                            processName: engine.displayName,
                             openHandleCount: 1
                         ))
                     }
+                    let idle = diskFile.modifiedAt.map { max(0, Int(now.timeIntervalSince($0) / 86_400)) }
                     results.append(ProInternalCandidateRecord(
                         domain: .containerVirtualDisk,
-                        displayName: "\(disk.engine.displayName) 虚拟磁盘",
-                        displayLocation: redactPath(targetURL.path, homeDirectory: homeDirectory),
-                        targetPath: targetURL.path,
-                        estimatedBytes: disk.allocatedBytes,
+                        displayName: "\(engine.displayName) 虚拟磁盘",
+                        displayLocation: redactPath(diskFile.url.path, homeDirectory: homeDirectory),
+                        targetPath: diskFile.url.path,
+                        containerEngine: engine,
+                        estimatedBytes: diskFile.allocatedBytes,
                         activeLocks: locks,
-                        idleDays: disk.idleDays(),
+                        idleDays: idle,
                         rebuildCost: "重启容器引擎后重建虚拟盘",
                         fileIdentity: fileID
                     ))
@@ -1819,21 +2034,6 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
             }
         }
         return found
-    }
-
-    private static func locatePrimaryContainerDiskEntry(under root: URL) -> URL? {
-        guard let children = try? FileManager.default.contentsOfDirectory(
-            at: root,
-            includingPropertiesForKeys: nil,
-            options: []
-        ), !children.isEmpty else {
-            return nil
-        }
-        let diskNames = ["docker.raw", "docker.qcow2", "disk.img", "data.img", "diffdisk"]
-        if let directDisk = children.first(where: { diskNames.contains($0.lastPathComponent.lowercased()) }) {
-            return directDisk.standardizedFileURL
-        }
-        return children.sorted { $0.lastPathComponent < $1.lastPathComponent }.first?.standardizedFileURL
     }
 
     private static func directoryAllocatedBytes(at root: URL, expectedDevice: dev_t) -> Int64 {

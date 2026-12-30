@@ -28,7 +28,9 @@ public struct AgentWorktreeSlimmer: Sendable {
     private let repositories: [URL]
     private let idleInterval: TimeInterval
     private let openFileProbe: StorageOpenFileProbe
-    private static let manifests = [
+    /// Shared read-only manifest anchor table used identically by `AgentWorktreeSlimmer`
+    /// and `SafePathPolicy` (`.staleWorktree` target resolution and restore verification).
+    public static let manifestRules: [String: [String]] = [
         "target": ["Cargo.toml"],
         ".build": ["Package.swift"],
         "node_modules": ["package.json"],
@@ -42,6 +44,38 @@ public struct AgentWorktreeSlimmer: Sendable {
         ".venv": ["pyproject.toml", "requirements.txt"],
         "venv": ["pyproject.toml", "requirements.txt"]
     ]
+
+    /// Walks upward from `parentDirectory` up to and including `worktreeRoot`, checking
+    /// whether any directory on disk contains a regular (non-symlink) manifest file matching
+    /// `manifestRules[name]`.
+    public static func hasAnchoredManifest(
+        forArtifactDirectoryName name: String,
+        startingAt parentDirectory: URL,
+        boundedBy worktreeRoot: URL
+    ) -> Bool {
+        guard let anchors = manifestRules[name] else { return false }
+        let canonicalBound = worktreeRoot.resolvingSymlinksInPath().standardizedFileURL
+        let canonicalParent = parentDirectory.resolvingSymlinksInPath().standardizedFileURL
+        guard canonicalParent.path == canonicalBound.path
+                || canonicalParent.path.hasPrefix(canonicalBound.path + "/") else {
+            return false
+        }
+        var folder = canonicalParent
+        while true {
+            if anchors.contains(where: { manifest in
+                guard let marker = IdleStorageProbe.info(folder.appendingPathComponent(manifest, isDirectory: false))
+                else { return false }
+                return (marker.st_mode & S_IFMT) == S_IFREG
+            }) {
+                return true
+            }
+            if folder.path == canonicalBound.path || folder.path == "/" { break }
+            let next = folder.deletingLastPathComponent().standardizedFileURL
+            if next.path == folder.path { break }
+            folder = next
+        }
+        return false
+    }
 
     public init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -66,7 +100,7 @@ public struct AgentWorktreeSlimmer: Sendable {
             }
             _ = IdleStorageProbe.walk(root, remaining: &budget, maxDepth: 3) { url, info in
                 guard info.st_mode & S_IFMT == S_IFDIR, !url.lastPathComponent.hasPrefix("."),
-                      Self.manifests[url.lastPathComponent] == nil else { return .skip }
+                      Self.manifestRules[url.lastPathComponent] == nil else { return .skip }
                 if Self.hasGitMarker(url) {
                     discovered.insert(url.path)
                     return .skip
@@ -179,20 +213,13 @@ public struct AgentWorktreeSlimmer: Sendable {
                 case S_IFLNK: break
                 default: excluded.insert(owner)
                 }
-            } else if info.st_mode & S_IFMT == S_IFDIR, let anchors = manifests[name] {
-                var folder = parent
-                while true {
-                    if anchors.contains(where: { manifest in
-                        guard let marker = IdleStorageProbe.info(folder.appendingPathComponent(manifest, isDirectory: false))
-                        else { return false }
-                        return marker.st_mode & S_IFMT == S_IFREG
-                    }) {
-                        owners[url.path] = url
-                        break
-                    }
-                    if folder.path == root.path || folder.path == "/" { break }
-                    folder.deleteLastPathComponent()
-                }
+            } else if info.st_mode & S_IFMT == S_IFDIR,
+                      Self.hasAnchoredManifest(
+                          forArtifactDirectoryName: name,
+                          startingAt: parent,
+                          boundedBy: root
+                      ) {
+                owners[url.path] = url
             }
             return .descend
         }

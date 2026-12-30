@@ -13,14 +13,18 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
     public typealias TrashExecutor = @Sendable (URL) async -> TrashOutcome
     public typealias DomainTrashExecutor = @Sendable (URL, ProAutopilotDomain) async -> TrashOutcome
     public typealias GitStatusProvider = @Sendable (URL) async -> ProjectGitWorktreeStatus
+    public typealias RunningContainerEnginesProvider = @Sendable () -> Set<ContainerEngineKind>
 
     public let queueURL: URL
     public let ledgerURL: URL
     public let homeDirectory: URL
+    public let authorizedWorkspaceRoots: [URL]
+    public let preferenceStore: ProPreferenceLedgerStore
     public let settleDelaySeconds: TimeInterval
     private let openFilesProvider: OpenFilesProvider
     private let domainTrashExecutor: DomainTrashExecutor
     private let gitStatusProvider: GitStatusProvider
+    private let runningContainerEnginesProvider: RunningContainerEnginesProvider
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "com.zone.cleannest.deferred-cleanup", qos: .utility)
     private var snapshot: DeferredCleanupQueueSnapshot
@@ -32,6 +36,7 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
         queueURL: URL = CleanNestDataPaths.deferredCleanupQueue(),
         ledgerURL: URL = CleanNestDataPaths.cleanupExecutionLedger(),
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        preferenceStore: ProPreferenceLedgerStore = ProPreferenceLedgerStore(),
         settleDelaySeconds: TimeInterval = 1.5,
         customDarwinUserRoot: URL? = nil,
         authorizedWorkspaceRoots: [URL] = [],
@@ -39,12 +44,16 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
         openFilesProvider: OpenFilesProvider? = nil,
         trashExecutor: TrashExecutor? = nil,
         domainTrashExecutor: DomainTrashExecutor? = nil,
-        gitStatusProvider: GitStatusProvider? = nil
+        gitStatusProvider: GitStatusProvider? = nil,
+        runningContainerEnginesProvider: RunningContainerEnginesProvider? = nil
     ) {
         let stdHome = homeDirectory.standardizedFileURL
+        let stdWorkspaces = authorizedWorkspaceRoots.map(\.standardizedFileURL)
         self.queueURL = queueURL.standardizedFileURL
         self.ledgerURL = ledgerURL.standardizedFileURL
         self.homeDirectory = stdHome
+        self.authorizedWorkspaceRoots = stdWorkspaces
+        self.preferenceStore = preferenceStore
         self.settleDelaySeconds = max(0.01, settleDelaySeconds)
         let resolvedOpenFilesProvider: OpenFilesProvider = openFilesProvider ?? {
             await IdleStorageProbe.openPaths()
@@ -58,7 +67,6 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
             }
         } else {
             let stdDarwinRoot = customDarwinUserRoot?.standardizedFileURL
-            let stdWorkspaces = authorizedWorkspaceRoots.map(\.standardizedFileURL)
             let stdIsolatedTrash = isolatedTrashDirectory?.standardizedFileURL
             self.domainTrashExecutor = { url, domain in
                 let service = TrashService(
@@ -89,6 +97,9 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
         }
         self.gitStatusProvider = gitStatusProvider ?? { repoRoot in
             await ProjectArtifactScanner.defaultReadOnlyGitStatusProbe(repoRoot)
+        }
+        self.runningContainerEnginesProvider = runningContainerEnginesProvider ?? {
+            ContainerSimulatorAuditor.activeRunningEngines()
         }
         self.snapshot = Self.loadFromDisk(at: queueURL.standardizedFileURL) ?? DeferredCleanupQueueSnapshot()
     }
@@ -275,6 +286,13 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
             return []
         }
 
+        // Re-load effective preference ledger (including EvolutionMemory `preferKeep` signals)
+        // on every dequeue pass so shields added while waiting strictly veto execution.
+        let effectiveLedger = preferenceStore.loadEffectiveLedger()
+        let runningContainerEngines: Set<ContainerEngineKind>? = candidates.contains(where: { $0.domain == .containerVirtualDisk })
+            ? runningContainerEnginesProvider()
+            : nil
+
         var updatedItems: [DeferredCleanupQueueItem] = []
         var changed = false
 
@@ -286,6 +304,21 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
                 expired.errorDescription = "延迟清理等待超过 7 天 TTL，已自动作废。"
                 updateItem(expired)
                 updatedItems.append(expired)
+                changed = true
+                continue
+            }
+
+            let protectedByPath = effectiveLedger.isPathProtected(item.path)
+            let protectedByModelFamily = item.modelFamilyKey.map { effectiveLedger.isModelFamilyProtected($0) } == true
+            if protectedByPath || protectedByModelFamily {
+                var cancelled = item
+                cancelled.status = .cancelled
+                cancelled.updatedAt = now
+                cancelled.errorDescription = protectedByModelFamily
+                    ? "protected_by_preference_ledger: model family is protected by local preference shield."
+                    : "protected_by_preference_ledger: target path is protected by local preference shield."
+                updateItem(cancelled)
+                updatedItems.append(cancelled)
                 changed = true
                 continue
             }
@@ -323,40 +356,65 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
                 continue
             }
 
-            // Re-verify live Git worktree cleanliness for staleWorktree items (fail-closed).
-            if item.domain == .staleWorktree {
+            // Re-verify live container engine lock before trashing any container virtual disk.
+            if item.domain == .containerVirtualDisk, let activeEngines = runningContainerEngines {
+                let owningEngine = item.containerEngineRawValue.flatMap(ContainerEngineKind.init(rawValue:))
+                    ?? ContainerEngineKind.matchingEngine(for: targetURL, homeDirectory: homeDirectory)
+                if let owningEngine {
+                    if activeEngines.contains(owningEngine) {
+                        continue
+                    }
+                } else if !activeEngines.isEmpty {
+                    continue
+                }
+            }
+
+            // Re-verify live Git worktree cleanliness for staleWorktree or project-associated items (fail-closed).
+            if item.domain == .staleWorktree || item.associatedProject != nil {
+                let parentDir = targetURL.deletingLastPathComponent()
+                let boundRoot: URL = {
+                    let resolvedParent = parentDir.resolvingSymlinksInPath().standardizedFileURL.path
+                    if let matchedWorkspace = authorizedWorkspaceRoots.first(where: {
+                        let canon = $0.resolvingSymlinksInPath().standardizedFileURL.path
+                        return resolvedParent == canon || resolvedParent.hasPrefix(canon + "/")
+                    }) {
+                        return matchedWorkspace
+                    }
+                    return homeDirectory
+                }()
                 let gitInfo = ProjectArtifactScanner.locateGitRepository(
-                    for: targetURL.deletingLastPathComponent(),
-                    boundedBy: homeDirectory
+                    for: parentDir,
+                    boundedBy: boundRoot
                 )
-                guard let repoRoot = gitInfo.repoRoot else {
+                if let repoRoot = gitInfo.repoRoot {
+                    let gitStatus = await gitStatusProvider(repoRoot)
+                    switch gitStatus {
+                    case .clean:
+                        break
+                    case .dirty:
+                        var blocked = item
+                        blocked.status = .failed
+                        blocked.updatedAt = now
+                        blocked.errorDescription = "git_worktree_dirty: repository has uncommitted changes; deferred cleanup aborted fail-closed."
+                        updateItem(blocked)
+                        updatedItems.append(blocked)
+                        changed = true
+                        continue
+                    case .unavailable, .notGitRepository:
+                        var blocked = item
+                        blocked.status = .failed
+                        blocked.updatedAt = now
+                        blocked.errorDescription = "git_probe_unavailable: Git status probe unavailable; deferred cleanup aborted fail-closed."
+                        updateItem(blocked)
+                        updatedItems.append(blocked)
+                        changed = true
+                        continue
+                    }
+                } else if item.domain == .staleWorktree {
                     var blocked = item
                     blocked.status = .failed
                     blocked.updatedAt = now
                     blocked.errorDescription = "git_probe_unavailable: unable to locate Git repository root for deferred worktree item."
-                    updateItem(blocked)
-                    updatedItems.append(blocked)
-                    changed = true
-                    continue
-                }
-                let gitStatus = await gitStatusProvider(repoRoot)
-                switch gitStatus {
-                case .clean:
-                    break
-                case .dirty:
-                    var blocked = item
-                    blocked.status = .failed
-                    blocked.updatedAt = now
-                    blocked.errorDescription = "git_worktree_dirty: repository has uncommitted changes; deferred cleanup aborted fail-closed."
-                    updateItem(blocked)
-                    updatedItems.append(blocked)
-                    changed = true
-                    continue
-                case .unavailable, .notGitRepository:
-                    var blocked = item
-                    blocked.status = .failed
-                    blocked.updatedAt = now
-                    blocked.errorDescription = "git_probe_unavailable: Git status probe unavailable; deferred cleanup aborted fail-closed."
                     updateItem(blocked)
                     updatedItems.append(blocked)
                     changed = true

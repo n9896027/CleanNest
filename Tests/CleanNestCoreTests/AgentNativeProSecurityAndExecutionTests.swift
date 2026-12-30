@@ -1512,6 +1512,812 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertEqual(roContent["tokenized_pro_bridge_enabled"], .bool(false))
     }
 
+    // MARK: - Deferred Queue Protection Shield Verification
+
+    func testDeferredQueueCancelsItemsProtectedByPathSymlinkModelFamilyOrEvolutionMemoryBeforeDequeue() async throws {
+        let root = try makeTempDir(prefix: "cn-dq-shield")
+        let trashCountBox = CounterBox()
+        let (_, baseTrashExec) = try makeFakeTrash(home: root)
+        let countingTrashExec: ProAutopilotExecutionEngine.TrashExecutor = { url in
+            trashCountBox.increment()
+            return await baseTrashExec(url)
+        }
+
+        // Verify backward-compatible decoding of legacy DeferredCleanupQueueItem JSON lacking new optional fields.
+        let legacyJSON = """
+        {
+          "id": "defer_legacy001",
+          "transactionID": "tx_legacy",
+          "domain": "regenerable_cache",
+          "path": "/tmp/legacy.bin",
+          "displayName": "legacy.bin",
+          "allocatedBytes": 1024,
+          "expectedDeviceID": 1,
+          "expectedInode": 2,
+          "expectedMtimeSeconds": 1700000000,
+          "expectedMtimeNanoseconds": 0,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "expiresAt": "2026-01-08T00:00:00Z",
+          "status": "queued",
+          "updatedAt": "2026-01-01T00:00:00Z"
+        }
+        """
+        let legacyDecoder = JSONDecoder()
+        legacyDecoder.dateDecodingStrategy = .iso8601
+        let decodedLegacy = try legacyDecoder.decode(DeferredCleanupQueueItem.self, from: Data(legacyJSON.utf8))
+        XCTAssertNil(decodedLegacy.modelFamilyKey)
+        XCTAssertNil(decodedLegacy.associatedProject)
+        XCTAssertNil(decodedLegacy.containerEngineRawValue)
+
+        // Create 3 queued targets: (1) path protected via symlink, (2) modelFamilyKey protected, (3) EvolutionMemory preferKeep.
+        let realCacheDir = root.appendingPathComponent("Library/Caches/real-shielded", isDirectory: true)
+        let symlinkCacheDir = root.appendingPathComponent("Library/Caches/link-shielded", isDirectory: true)
+        try FileManager.default.createDirectory(at: realCacheDir, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: symlinkCacheDir, withDestinationURL: realCacheDir)
+
+        let pathTarget = realCacheDir.appendingPathComponent("item1.bin")
+        let pathTargetID = try writeTargetFile(pathTarget, size: 4_096)
+
+        let modelTarget = root.appendingPathComponent(".cache/huggingface/hub/models--org--qwen-7b/model.safetensors")
+        let modelTargetID = try writeTargetFile(modelTarget, size: 4_096)
+
+        let evoTarget = root.appendingPathComponent("Library/Caches/evo-keep/item3.bin")
+        let evoTargetID = try writeTargetFile(evoTarget, size: 4_096)
+
+        let evoURL = root.appendingPathComponent("evolution-memory.json")
+        let prefStore = ProPreferenceLedgerStore(
+            storageURL: root.appendingPathComponent("prefs.json"),
+            evolutionMemoryURL: evoURL
+        )
+
+        let openBox = OptionalOpenPathsBox([pathTarget.path, modelTarget.path, evoTarget.path])
+        let service = DeferredCleanupQueueService(
+            queueURL: root.appendingPathComponent("deferred-queue.json"),
+            ledgerURL: root.appendingPathComponent("ledger.json"),
+            homeDirectory: root,
+            preferenceStore: prefStore,
+            settleDelaySeconds: 0.01,
+            openFilesProvider: { openBox.paths },
+            trashExecutor: countingTrashExec
+        )
+
+        let item1 = try service.enqueue(DeferredCleanupQueueItem(
+            transactionID: "tx_shield_1",
+            domain: .regenerableCache,
+            path: pathTarget.path,
+            displayName: "item1.bin",
+            allocatedBytes: 4_096,
+            expectedDeviceID: pathTargetID.deviceID,
+            expectedInode: pathTargetID.fileID,
+            expectedMtimeSeconds: pathTargetID.modificationSeconds,
+            expectedMtimeNanoseconds: pathTargetID.modificationNanoseconds,
+            blockingProcessName: "BlockerA",
+            blockingBundleIdentifier: "com.example.BlockerA"
+        ))
+        let item2 = try service.enqueue(DeferredCleanupQueueItem(
+            transactionID: "tx_shield_2",
+            domain: .dormantModelWeight,
+            path: modelTarget.path,
+            displayName: "qwen-7b",
+            modelFamilyKey: "qwen-7b",
+            allocatedBytes: 4_096,
+            expectedDeviceID: modelTargetID.deviceID,
+            expectedInode: modelTargetID.fileID,
+            expectedMtimeSeconds: modelTargetID.modificationSeconds,
+            expectedMtimeNanoseconds: modelTargetID.modificationNanoseconds,
+            blockingProcessName: "BlockerB",
+            blockingBundleIdentifier: "com.example.BlockerB"
+        ))
+        let item3 = try service.enqueue(DeferredCleanupQueueItem(
+            transactionID: "tx_shield_3",
+            domain: .regenerableCache,
+            path: evoTarget.path,
+            displayName: "item3.bin",
+            allocatedBytes: 4_096,
+            expectedDeviceID: evoTargetID.deviceID,
+            expectedInode: evoTargetID.fileID,
+            expectedMtimeSeconds: evoTargetID.modificationSeconds,
+            expectedMtimeNanoseconds: evoTargetID.modificationNanoseconds,
+            blockingProcessName: "BlockerC",
+            blockingBundleIdentifier: "com.example.BlockerC"
+        ))
+
+        // After enqueueing, user adds symlink path shield, model-family shield, and EvolutionMemory preferKeep.
+        _ = try prefStore.mutateGUI { ledger in
+            ledger.addPathShield(symlinkCacheDir.path)
+            ledger.addModelFamilyShield("qwen-7b")
+        }
+        let evoMemory = EvolutionMemory(
+            cleanupSignals: [
+                evoTarget.path: CleanupLearningSignal(
+                    id: evoTarget.path,
+                    displayName: "item3.bin",
+                    kind: .developer,
+                    explicitPreference: .preferKeep
+                )
+            ]
+        )
+        try EvolutionMemoryPersistence.save(evoMemory, to: evoURL)
+
+        // Blocker processes exit -> dequeue check MUST cancel all 3 without trashing any file.
+        openBox.set([])
+        let processed = await service.triggerExitCheck()
+        let byID = Dictionary(uniqueKeysWithValues: processed.map { ($0.id, $0) })
+
+        for id in [item1.id, item2.id, item3.id] {
+            let entry = try XCTUnwrap(byID[id])
+            XCTAssertEqual(entry.status, .cancelled)
+            XCTAssertTrue(entry.errorDescription?.contains("protected_by_preference_ledger") == true)
+        }
+        XCTAssertEqual(trashCountBox.value, 0, "Protected deferred items must never invoke trashExecutor")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pathTarget.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: modelTarget.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: evoTarget.path))
+    }
+
+    // MARK: - Container Virtual Disk Discovery Symmetry, Live Engine Lock & Real Trash/Undo
+
+    func testContainerVirtualDiskDiscoveryIgnoresDSStoreEnforcesRunningLockAndRealTrashRestore() async throws {
+        let tmpHome = try makeTempDir(prefix: "cn-container-disk")
+        let tmpTrash = tmpHome.appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpTrash, withIntermediateDirectories: true)
+        let (_, gate) = try makeProGate(in: tmpHome, activate: true)
+
+        // Real nested Docker Desktop disk + .DS_Store & unrelated files in vms/ root that MUST NEVER be picked.
+        let dockerVmsRoot = tmpHome.appendingPathComponent("Library/Containers/com.docker.docker/Data/vms", isDirectory: true)
+        let dsStore = dockerVmsRoot.appendingPathComponent(".DS_Store")
+        let unrelatedConfig = dockerVmsRoot.appendingPathComponent("0/config.json")
+        let dockerRaw = dockerVmsRoot.appendingPathComponent("0/data/Docker.raw")
+        try FileManager.default.createDirectory(at: dockerRaw.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0xAA, count: 4_096).write(to: dsStore)
+        try Data(repeating: 0xBB, count: 4_096).write(to: unrelatedConfig)
+        let dockerPayload = Data(repeating: 0xCC, count: 16_384)
+        try dockerPayload.write(to: dockerRaw)
+        let dockerID = try CleanupExecutionIdentity.capture(at: dockerRaw, allowSymbolicLink: false)
+        var dockerStat = stat()
+        XCTAssertEqual(dockerRaw.path.withCString { Darwin.lstat($0, &dockerStat) }, 0)
+        let exactDockerAllocatedBytes = Int64(dockerStat.st_blocks) * 512
+
+        // Also place Colima `_lima/default/diffdisk` to verify nested Colima symmetry.
+        let colimaDiffdisk = tmpHome.appendingPathComponent(".colima/_lima/default/diffdisk")
+        try FileManager.default.createDirectory(at: colimaDiffdisk.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0xDD, count: 8_192).write(to: colimaDiffdisk)
+
+        // SafePathPolicy MUST accept real virtual disks and strictly reject .DS_Store / config.json / directories.
+        let policy = SafePathPolicy(homeDirectory: tmpHome)
+        XCTAssertNoThrow(try policy.resolvedProAutopilotTarget(dockerRaw, domain: .containerVirtualDisk))
+        XCTAssertNoThrow(try policy.resolvedProAutopilotTarget(colimaDiffdisk, domain: .containerVirtualDisk))
+        XCTAssertThrowsError(try policy.resolvedProAutopilotTarget(dsStore, domain: .containerVirtualDisk))
+        XCTAssertThrowsError(try policy.resolvedProAutopilotTarget(unrelatedConfig, domain: .containerVirtualDisk))
+        XCTAssertThrowsError(try policy.resolvedProAutopilotTarget(dockerVmsRoot.appendingPathComponent("0"), domain: .containerVirtualDisk))
+
+        let runningBox = RunningEnginesBox([.dockerDesktop])
+        let prefStore = ProPreferenceLedgerStore(storageURL: tmpHome.appendingPathComponent("prefs.json"), evolutionMemoryURL: nil)
+        let ledgerURL = tmpHome.appendingPathComponent("container-ledger.json")
+        let engine = ProAutopilotExecutionEngine(
+            homeDirectory: tmpHome,
+            ledgerURL: ledgerURL,
+            licenseGate: gate,
+            preferenceStore: prefStore,
+            planStore: PendingAgentOptimizationPlanStore(storageURL: tmpHome.appendingPathComponent("plans.json")),
+            isolatedTrashDirectory: tmpTrash,
+            openFilesProvider: { [] },
+            runningContainerEnginesProvider: { runningBox.engines }
+            // Real defaultDiscoverCandidates + real TrashService!
+        )
+
+        // 1. Discover while Docker Desktop is running: must locate exact Docker.raw (never .DS_Store),
+        // report exact Docker.raw allocatedBytes, and carry active lock.
+        let disc1 = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_discover_candidates",
+            arguments: ["domains": .array([.string("container_virtual_disk")])]
+        ))
+        XCTAssertTrue(disc1.ok)
+        let snap1 = try XCTUnwrap(disc1.payload?.objectValue?["snapshot_id"]?.stringValue)
+        let cands1 = try XCTUnwrap(disc1.payload?.objectValue?["candidates"]?.arrayValue)
+        XCTAssertFalse(cands1.contains { $0.objectValue?["display_location"]?.stringValue?.contains(".DS_Store") == true })
+        XCTAssertFalse(cands1.contains { $0.objectValue?["display_location"]?.stringValue?.contains("config.json") == true })
+
+        let dockerCand1 = try XCTUnwrap(cands1.first {
+            $0.objectValue?["display_location"]?.stringValue?.hasSuffix("0/data/Docker.raw") == true
+        }?.objectValue)
+        XCTAssertEqual(dockerCand1["estimated_bytes"], .number(Double(exactDockerAllocatedBytes)))
+        let activeLocks = try XCTUnwrap(dockerCand1["active_locks"]?.arrayValue)
+        XCTAssertTrue(activeLocks.contains { $0.objectValue?["process_name"] == .string("Docker Desktop") })
+        let dockerTok1 = try XCTUnwrap(dockerCand1["candidate_token"]?.stringValue)
+
+        // 2. Submit `.now` while Docker Desktop is running -> MUST be skippedLocked (`container_engine_running`).
+        let submitNowRunning = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_submit_plan",
+            arguments: [
+                "snapshot_id": .string(snap1),
+                "goal_summary": .string("Try trashing running Docker disk immediately"),
+                "actions": .array([
+                    .object([
+                        "candidate_token": .string(dockerTok1),
+                        "execution_mode": .string("now"),
+                        "rationale": .string("Verify running container engine blocks immediate deletion")
+                    ])
+                ])
+            ]
+        ))
+        XCTAssertTrue(submitNowRunning.ok)
+        let nowOutcome = try XCTUnwrap(submitNowRunning.payload?.objectValue?["outcomes"]?.arrayValue?.first?.objectValue)
+        XCTAssertEqual(nowOutcome["status"], .string("skipped_locked"))
+        XCTAssertTrue(nowOutcome["detail"]?.stringValue?.contains("container_engine_running") == true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dockerRaw.path))
+
+        // 3. Submit `.now` when Docker is stopped, then start Docker BEFORE approvePlan -> approvePlan MUST block live!
+        runningBox.set([])
+        let disc2 = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_discover_candidates",
+            arguments: ["domains": .array([.string("container_virtual_disk")])]
+        ))
+        let snap2 = try XCTUnwrap(disc2.payload?.objectValue?["snapshot_id"]?.stringValue)
+        let dockerTok2 = try XCTUnwrap(disc2.payload?.objectValue?["candidates"]?.arrayValue?.first {
+            $0.objectValue?["display_location"]?.stringValue?.hasSuffix("0/data/Docker.raw") == true
+        }?.objectValue?["candidate_token"]?.stringValue)
+
+        let submitStopped = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_submit_plan",
+            arguments: [
+                "snapshot_id": .string(snap2),
+                "goal_summary": .string("Queue Docker disk for GUI approval"),
+                "actions": .array([
+                    .object([
+                        "candidate_token": .string(dockerTok2),
+                        "execution_mode": .string("now"),
+                        "rationale": .string("Docker was stopped at submit time, starts before approval")
+                    ])
+                ])
+            ]
+        ))
+        let pendingPlanID = try XCTUnwrap(submitStopped.payload?.objectValue?["plan_id"]?.stringValue)
+        runningBox.set([.dockerDesktop])
+        let approvedWhileRunning = try await engine.approvePlan(planID: pendingPlanID)
+        XCTAssertEqual(approvedWhileRunning.executedOutcomes.first?.status, .skippedLocked)
+        XCTAssertTrue(approvedWhileRunning.executedOutcomes.first?.detail.contains("container_engine_running") == true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dockerRaw.path))
+
+        // 4. Submit `.deferUntilUnlocked` while Docker is running -> approve queues it -> stays queued while running ->
+        // once stopped, real TrashService moves Docker.raw to tmpTrash, and pro_undo_transaction restores it in place!
+        let disc3 = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_discover_candidates",
+            arguments: ["domains": .array([.string("container_virtual_disk")])]
+        ))
+        let snap3 = try XCTUnwrap(disc3.payload?.objectValue?["snapshot_id"]?.stringValue)
+        let dockerTok3 = try XCTUnwrap(disc3.payload?.objectValue?["candidates"]?.arrayValue?.first {
+            $0.objectValue?["display_location"]?.stringValue?.hasSuffix("0/data/Docker.raw") == true
+        }?.objectValue?["candidate_token"]?.stringValue)
+
+        let submitDefer = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_submit_plan",
+            arguments: [
+                "snapshot_id": .string(snap3),
+                "goal_summary": .string("Defer Docker disk until engine exits"),
+                "actions": .array([
+                    .object([
+                        "candidate_token": .string(dockerTok3),
+                        "execution_mode": .string("defer_until_unlocked"),
+                        "rationale": .string("Wait for Docker Desktop to stop before trashing virtual disk")
+                    ])
+                ])
+            ]
+        ))
+        let deferPlanID = try XCTUnwrap(submitDefer.payload?.objectValue?["plan_id"]?.stringValue)
+        let deferTxID = try XCTUnwrap(submitDefer.payload?.objectValue?["transaction_id"]?.stringValue)
+        let approvedDefer = try await engine.approvePlan(planID: deferPlanID)
+        XCTAssertEqual(approvedDefer.executedOutcomes.first?.status, .queuedUntilExit)
+        XCTAssertEqual(engine.deferredQueue.queuedItems().count, 1)
+
+        // Still running -> triggerExitCheck MUST keep item queued and file intact.
+        let whileRunningCheck = await engine.deferredQueue.triggerExitCheck()
+        XCTAssertTrue(whileRunningCheck.isEmpty)
+        XCTAssertEqual(engine.deferredQueue.queuedItems().count, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dockerRaw.path))
+
+        // Engine stops -> triggerExitCheck executes REAL TrashService and records ledger.
+        runningBox.set([])
+        let afterStopCheck = await engine.deferredQueue.triggerExitCheck()
+        XCTAssertEqual(afterStopCheck.first?.status, .completed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dockerRaw.path))
+
+        // Undo restores Docker.raw byte-for-byte with identical inode.
+        let undoRes = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_undo_transaction",
+            arguments: ["transaction_id": .string(deferTxID)]
+        ))
+        XCTAssertTrue(undoRes.ok)
+        XCTAssertEqual(undoRes.payload?.objectValue?["restored_count"], .number(1))
+        XCTAssertEqual(undoRes.payload?.objectValue?["failed_count"], .number(0))
+        XCTAssertEqual(try CleanupExecutionIdentity.capture(at: dockerRaw, allowSymbolicLink: false), dockerID)
+        XCTAssertEqual(try Data(contentsOf: dockerRaw), dockerPayload)
+    }
+
+    // MARK: - Dormant Model Weight Discovery & Execution Symmetry
+
+    func testDormantModelWeightDiscoveryExcludesOllamaAndRealTrashRestoresHuggingFaceModel() async throws {
+        let tmpHome = try makeTempDir(prefix: "cn-dormant-model")
+        let tmpTrash = tmpHome.appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpTrash, withIntermediateDirectories: true)
+        let (_, gate) = try makeProGate(in: tmpHome, activate: true)
+
+        // 1. Seed a valid Ollama model (manifest + referenced blob) -> MUST be excluded from `.dormantModelWeight`.
+        let ollamaBlobDigest = String(repeating: "c", count: 64)
+        let ollamaBlob = tmpHome.appendingPathComponent(".ollama/models/blobs/sha256-\(ollamaBlobDigest)")
+        try FileManager.default.createDirectory(at: ollamaBlob.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x11, count: 16_384).write(to: ollamaBlob)
+        let ollamaManifest = tmpHome.appendingPathComponent(".ollama/models/manifests/registry.ollama.ai/library/llama3/latest")
+        try FileManager.default.createDirectory(at: ollamaManifest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let manifestJSON = """
+        {"schemaVersion":2,"config":{"digest":"sha256:\(ollamaBlobDigest)","size":16384},"layers":[{"digest":"sha256:\(ollamaBlobDigest)","size":16384}]}
+        """
+        try Data(manifestJSON.utf8).write(to: ollamaManifest)
+
+        // 2. Seed a real Hugging Face model repository -> MUST be discovered, trashed by real TrashService, and restored!
+        let hfRepo = tmpHome.appendingPathComponent(".cache/huggingface/hub/models--org--dormant-hf", isDirectory: true)
+        let hfBlob = hfRepo.appendingPathComponent("blobs/\(String(repeating: "d", count: 64))")
+        let hfSnapshotDir = hfRepo.appendingPathComponent("snapshots/rev001", isDirectory: true)
+        let hfLink = hfSnapshotDir.appendingPathComponent("model.safetensors")
+        let hfData = Data(repeating: 0x22, count: 16_384)
+        try FileManager.default.createDirectory(at: hfBlob.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: hfSnapshotDir, withIntermediateDirectories: true)
+        try hfData.write(to: hfBlob)
+        try FileManager.default.createSymbolicLink(atPath: hfLink.path, withDestinationPath: "../../blobs/\(hfBlob.lastPathComponent)")
+        let hfRepoID = try CleanupExecutionIdentity.capture(at: hfRepo, allowSymbolicLink: false)
+
+        let engine = ProAutopilotExecutionEngine(
+            homeDirectory: tmpHome,
+            ledgerURL: tmpHome.appendingPathComponent("models-ledger.json"),
+            licenseGate: gate,
+            preferenceStore: ProPreferenceLedgerStore(storageURL: tmpHome.appendingPathComponent("prefs.json"), evolutionMemoryURL: nil),
+            planStore: PendingAgentOptimizationPlanStore(storageURL: tmpHome.appendingPathComponent("plans.json")),
+            isolatedTrashDirectory: tmpTrash,
+            openFilesProvider: { [] },
+            dormantModelMinimumBytes: 1_024
+            // Real defaultDiscoverCandidates + real TrashService!
+        )
+
+        let disc = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_discover_candidates",
+            arguments: ["domains": .array([.string("dormant_model_weight")])]
+        ))
+        XCTAssertTrue(disc.ok)
+        let snapID = try XCTUnwrap(disc.payload?.objectValue?["snapshot_id"]?.stringValue)
+        let cands = try XCTUnwrap(disc.payload?.objectValue?["candidates"]?.arrayValue)
+
+        // Ollama manifest MUST be excluded; Hugging Face model MUST be included.
+        XCTAssertFalse(cands.contains { $0.objectValue?["display_location"]?.stringValue?.contains(".ollama") == true })
+        let hfCand = try XCTUnwrap(cands.first {
+            $0.objectValue?["display_location"]?.stringValue?.contains("models--org--dormant-hf") == true
+        }?.objectValue)
+        let hfTok = try XCTUnwrap(hfCand["candidate_token"]?.stringValue)
+
+        let submit = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_submit_plan",
+            arguments: [
+                "snapshot_id": .string(snapID),
+                "goal_summary": .string("Archive dormant Hugging Face model"),
+                "actions": .array([
+                    .object([
+                        "candidate_token": .string(hfTok),
+                        "execution_mode": .string("now"),
+                        "rationale": .string("End-to-end verification of dormant Hugging Face model trash and restore")
+                    ])
+                ])
+            ]
+        ))
+        let planID = try XCTUnwrap(submit.payload?.objectValue?["plan_id"]?.stringValue)
+        let txID = try XCTUnwrap(submit.payload?.objectValue?["transaction_id"]?.stringValue)
+
+        let approved = try await engine.approvePlan(planID: planID)
+        XCTAssertEqual(approved.status, .approved)
+        XCTAssertEqual(approved.executedOutcomes.first?.status, .executedNow)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: hfRepo.path))
+
+        let undo = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_undo_transaction",
+            arguments: ["transaction_id": .string(txID)]
+        ))
+        XCTAssertTrue(undo.ok)
+        XCTAssertEqual(undo.payload?.objectValue?["restored_count"], .number(1))
+        XCTAssertEqual(try CleanupExecutionIdentity.capture(at: hfRepo, allowSymbolicLink: false), hfRepoID)
+        XCTAssertEqual(try Data(contentsOf: hfBlob), hfData)
+    }
+
+    // MARK: - Monorepo Nested Worktree Artifact Anchoring & Dirty Fail-Closed
+
+    func testStaleWorktreeMonorepoNestedTurboAndPytestCacheRealTrashRestoreAndDirtyFailClosed() async throws {
+        let tmpHome = try makeTempDir(prefix: "cn-mono-worktree")
+        let tmpTrash = tmpHome.appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpTrash, withIntermediateDirectories: true)
+        let (_, gate) = try makeProGate(in: tmpHome, activate: true)
+        let oldDate = Date().addingTimeInterval(-10 * 86_400)
+
+        func initMonorepo(at repoURL: URL, dirty: Bool) throws {
+            try FileManager.default.createDirectory(at: repoURL, withIntermediateDirectories: true)
+            try Data("{\"name\":\"monorepo\"}\n".utf8).write(to: repoURL.appendingPathComponent("package.json"))
+            try Data("{}\n".utf8).write(to: repoURL.appendingPathComponent("turbo.json"))
+            try Data("[project]\nname = \"monorepo\"\n".utf8).write(to: repoURL.appendingPathComponent("pyproject.toml"))
+            try Data(".turbo/\n.pytest_cache/\n".utf8).write(to: repoURL.appendingPathComponent(".gitignore"))
+
+            func runGit(_ args: [String]) throws {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+                process.arguments = ["-C", repoURL.path] + args
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+                try process.run()
+                process.waitUntilExit()
+                XCTAssertEqual(process.terminationStatus, 0)
+            }
+            try runGit(["init", "-q"])
+            try runGit(["config", "user.email", "test@example.com"])
+            try runGit(["config", "user.name", "Test User"])
+            try runGit(["add", "package.json", "turbo.json", "pyproject.toml", ".gitignore"])
+            try runGit(["commit", "-q", "-m", "init monorepo"])
+            if dirty {
+                try Data("uncommitted change\n".utf8).write(to: repoURL.appendingPathComponent("DIRTY.txt"))
+            }
+        }
+
+        // Clean monorepo with nested packages/web/.turbo and services/api/.pytest_cache (NO local manifest in subdirs!)
+        let cleanMono = tmpHome.appendingPathComponent("orca/workspaces/mono-clean", isDirectory: true)
+        try initMonorepo(at: cleanMono, dirty: false)
+        let nestedTurbo = cleanMono.appendingPathComponent("packages/web/.turbo", isDirectory: true)
+        let nestedTurboFile = nestedTurbo.appendingPathComponent("cache-artifact.bin")
+        let turboData = Data(repeating: 0x33, count: 8_192)
+        try FileManager.default.createDirectory(at: nestedTurbo, withIntermediateDirectories: true)
+        try turboData.write(to: nestedTurboFile)
+
+        let nestedPytest = cleanMono.appendingPathComponent("services/api/.pytest_cache", isDirectory: true)
+        let nestedPytestFile = nestedPytest.appendingPathComponent("lastfailed.bin")
+        let pytestData = Data(repeating: 0x44, count: 8_192)
+        try FileManager.default.createDirectory(at: nestedPytest, withIntermediateDirectories: true)
+        try pytestData.write(to: nestedPytestFile)
+        try backdateTree(at: cleanMono, to: oldDate)
+
+        let turboID = try CleanupExecutionIdentity.capture(at: nestedTurbo, allowSymbolicLink: false)
+        let pytestID = try CleanupExecutionIdentity.capture(at: nestedPytest, allowSymbolicLink: false)
+
+        // Dirty monorepo with nested .turbo -> MUST be blocked fail-closed by live Git dirty preflight!
+        let dirtyMono = tmpHome.appendingPathComponent("orca/workspaces/mono-dirty", isDirectory: true)
+        try initMonorepo(at: dirtyMono, dirty: true)
+        let dirtyTurbo = dirtyMono.appendingPathComponent("packages/app/.turbo", isDirectory: true)
+        try FileManager.default.createDirectory(at: dirtyTurbo, withIntermediateDirectories: true)
+        try Data(repeating: 0x55, count: 8_192).write(to: dirtyTurbo.appendingPathComponent("dirty.bin"))
+        try backdateTree(at: dirtyMono, to: oldDate)
+
+        // Anti-escape guardrails: repo root and `.git` MUST always be rejected by SafePathPolicy.
+        let policy = SafePathPolicy(homeDirectory: tmpHome)
+        XCTAssertThrowsError(try policy.resolvedProAutopilotTarget(cleanMono, domain: .staleWorktree))
+        XCTAssertThrowsError(try policy.resolvedProAutopilotTarget(cleanMono.appendingPathComponent(".git"), domain: .staleWorktree))
+        XCTAssertNoThrow(try policy.resolvedProAutopilotTarget(nestedTurbo, domain: .staleWorktree))
+        XCTAssertNoThrow(try policy.resolvedProAutopilotTarget(nestedPytest, domain: .staleWorktree))
+
+        let engine = ProAutopilotExecutionEngine(
+            homeDirectory: tmpHome,
+            ledgerURL: tmpHome.appendingPathComponent("mono-ledger.json"),
+            licenseGate: gate,
+            preferenceStore: ProPreferenceLedgerStore(storageURL: tmpHome.appendingPathComponent("prefs.json"), evolutionMemoryURL: nil),
+            planStore: PendingAgentOptimizationPlanStore(storageURL: tmpHome.appendingPathComponent("plans.json")),
+            isolatedTrashDirectory: tmpTrash,
+            openFilesProvider: { [] }
+            // Real defaultDiscoverCandidates + real TrashService + real git status!
+        )
+
+        let disc = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_discover_candidates",
+            arguments: ["domains": .array([.string("stale_worktree")])]
+        ))
+        XCTAssertTrue(disc.ok)
+        let snapID = try XCTUnwrap(disc.payload?.objectValue?["snapshot_id"]?.stringValue)
+        let cands = try XCTUnwrap(disc.payload?.objectValue?["candidates"]?.arrayValue)
+
+        let cleanTurboTok = try XCTUnwrap(cands.first {
+            $0.objectValue?["display_location"]?.stringValue?.hasSuffix("mono-clean/packages/web/.turbo") == true
+        }?.objectValue?["candidate_token"]?.stringValue)
+        let cleanPytestTok = try XCTUnwrap(cands.first {
+            $0.objectValue?["display_location"]?.stringValue?.hasSuffix("mono-clean/services/api/.pytest_cache") == true
+        }?.objectValue?["candidate_token"]?.stringValue)
+        let dirtyTurboTok = try XCTUnwrap(cands.first {
+            $0.objectValue?["display_location"]?.stringValue?.hasSuffix("mono-dirty/packages/app/.turbo") == true
+        }?.objectValue?["candidate_token"]?.stringValue)
+
+        let submit = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_submit_plan",
+            arguments: [
+                "snapshot_id": .string(snapID),
+                "goal_summary": .string("Clean nested monorepo worktree caches"),
+                "actions": .array([
+                    .object([
+                        "candidate_token": .string(cleanTurboTok),
+                        "execution_mode": .string("now"),
+                        "rationale": .string("Remove idle monorepo nested .turbo directory")
+                    ]),
+                    .object([
+                        "candidate_token": .string(cleanPytestTok),
+                        "execution_mode": .string("now"),
+                        "rationale": .string("Remove idle monorepo nested .pytest_cache directory")
+                    ]),
+                    .object([
+                        "candidate_token": .string(dirtyTurboTok),
+                        "execution_mode": .string("now"),
+                        "rationale": .string("Verify dirty monorepo is blocked fail-closed")
+                    ])
+                ])
+            ]
+        ))
+        XCTAssertTrue(submit.ok)
+        let submitOutcomes = try XCTUnwrap(submit.payload?.objectValue?["outcomes"]?.arrayValue)
+        let dirtyOutcome = try XCTUnwrap(submitOutcomes.first { $0.objectValue?["candidate_token"] == .string(dirtyTurboTok) }?.objectValue)
+        XCTAssertEqual(dirtyOutcome["status"], .string("rejected_protected"))
+        XCTAssertTrue(dirtyOutcome["detail"]?.stringValue?.contains("git_worktree_dirty") == true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dirtyTurbo.path))
+
+        let planID = try XCTUnwrap(submit.payload?.objectValue?["plan_id"]?.stringValue)
+        let txID = try XCTUnwrap(submit.payload?.objectValue?["transaction_id"]?.stringValue)
+        let approved = try await engine.approvePlan(planID: planID)
+        XCTAssertEqual(approved.status, .approved)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: nestedTurbo.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: nestedPytest.path))
+
+        let undo = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_undo_transaction",
+            arguments: ["transaction_id": .string(txID)]
+        ))
+        XCTAssertTrue(undo.ok)
+        XCTAssertEqual(undo.payload?.objectValue?["restored_count"], .number(2))
+        XCTAssertEqual(undo.payload?.objectValue?["failed_count"], .number(0))
+        XCTAssertEqual(try CleanupExecutionIdentity.capture(at: nestedTurbo, allowSymbolicLink: false), turboID)
+        XCTAssertEqual(try Data(contentsOf: nestedTurboFile), turboData)
+        XCTAssertEqual(try CleanupExecutionIdentity.capture(at: nestedPytest, allowSymbolicLink: false), pytestID)
+        XCTAssertEqual(try Data(contentsOf: nestedPytestFile), pytestData)
+    }
+
+    // MARK: - External Workspace Git Preflight, Repo-Root Shield, Partial Blob Filtering, Retryable Approval & Intra-Root Symlink Guard
+
+    func testExternalWorkspaceGitPreflightRepoRootShieldPartialBlobFilterRetryableApprovalAndIntraRootSymlink() async throws {
+        let tmpHome = try makeTempDir(prefix: "cn-sec-home")
+        let extWorkspace = try makeTempDir(prefix: "cn-sec-extvol")
+        let tmpTrash = tmpHome.appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpTrash, withIntermediateDirectories: true)
+        let (_, gate) = try makeProGate(in: tmpHome, activate: true)
+
+        // DeferredCleanupQueueService respects authorizedWorkspaceRoots outside homeDirectory for Git preflight.
+        let extCleanRepo = extWorkspace.appendingPathComponent("ext-clean", isDirectory: true)
+        let extDirtyRepo = extWorkspace.appendingPathComponent("ext-dirty", isDirectory: true)
+        try initRealGitRepo(at: extCleanRepo, dirty: false)
+        try initRealGitRepo(at: extDirtyRepo, dirty: true)
+
+        let extCleanBuild = extCleanRepo.appendingPathComponent(".build", isDirectory: true)
+        try FileManager.default.createDirectory(at: extCleanBuild, withIntermediateDirectories: true)
+        try Data("clean-ext".utf8).write(to: extCleanBuild.appendingPathComponent("a.o"))
+        let extCleanID = try CleanupExecutionIdentity.capture(at: extCleanBuild, allowSymbolicLink: false)
+
+        let extDirtyBuild = extDirtyRepo.appendingPathComponent(".build", isDirectory: true)
+        try FileManager.default.createDirectory(at: extDirtyBuild, withIntermediateDirectories: true)
+        try Data("dirty-ext".utf8).write(to: extDirtyBuild.appendingPathComponent("b.o"))
+        let extDirtyID = try CleanupExecutionIdentity.capture(at: extDirtyBuild, allowSymbolicLink: false)
+
+        let dqPrefStore = ProPreferenceLedgerStore(storageURL: tmpHome.appendingPathComponent("dq-prefs.json"), evolutionMemoryURL: nil)
+        let extDQ = DeferredCleanupQueueService(
+            queueURL: tmpHome.appendingPathComponent("ext-dq.json"),
+            ledgerURL: tmpHome.appendingPathComponent("ext-dq-ledger.json"),
+            homeDirectory: tmpHome,
+            preferenceStore: dqPrefStore,
+            settleDelaySeconds: 0.01,
+            authorizedWorkspaceRoots: [extWorkspace],
+            isolatedTrashDirectory: tmpTrash,
+            openFilesProvider: { [] }
+        )
+        let extCleanItem = try extDQ.enqueue(DeferredCleanupQueueItem(
+            transactionID: "tx_ext_clean",
+            domain: .staleWorktree,
+            path: extCleanBuild.path,
+            displayName: "ext-clean/.build",
+            associatedProject: "ext-clean",
+            allocatedBytes: 4_096,
+            expectedDeviceID: extCleanID.deviceID,
+            expectedInode: extCleanID.fileID,
+            expectedMtimeSeconds: extCleanID.modificationSeconds,
+            expectedMtimeNanoseconds: extCleanID.modificationNanoseconds
+        ))
+        let extDirtyItem = try extDQ.enqueue(DeferredCleanupQueueItem(
+            transactionID: "tx_ext_dirty",
+            domain: .staleWorktree,
+            path: extDirtyBuild.path,
+            displayName: "ext-dirty/.build",
+            associatedProject: "ext-dirty",
+            allocatedBytes: 4_096,
+            expectedDeviceID: extDirtyID.deviceID,
+            expectedInode: extDirtyID.fileID,
+            expectedMtimeSeconds: extDirtyID.modificationSeconds,
+            expectedMtimeNanoseconds: extDirtyID.modificationNanoseconds
+        ))
+        let extProcessed = await extDQ.triggerExitCheck()
+        let extByID = Dictionary(uniqueKeysWithValues: extProcessed.map { ($0.id, $0) })
+        XCTAssertEqual(extByID[extCleanItem.id]?.status, .completed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: extCleanBuild.path))
+        XCTAssertEqual(extByID[extDirtyItem.id]?.status, .failed)
+        XCTAssertTrue(extByID[extDirtyItem.id]?.errorDescription?.contains("git_worktree_dirty") == true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: extDirtyBuild.path))
+
+        // Protecting a `.staleWorktree` build subdir via MCP or GUI writes the Git repo root, protecting sibling artifacts.
+        let shieldRepoA = tmpHome.appendingPathComponent("orca/workspaces/shield-repo-a", isDirectory: true)
+        let shieldRepoB = tmpHome.appendingPathComponent("orca/workspaces/shield-repo-b", isDirectory: true)
+        try initRealGitRepo(at: shieldRepoA, dirty: false)
+        try initRealGitRepo(at: shieldRepoB, dirty: false)
+        let buildA = shieldRepoA.appendingPathComponent(".build", isDirectory: true)
+        let buildB = shieldRepoB.appendingPathComponent(".build", isDirectory: true)
+        try FileManager.default.createDirectory(at: buildA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: buildB, withIntermediateDirectories: true)
+        let buildAID = try CleanupExecutionIdentity.capture(at: buildA, allowSymbolicLink: false)
+        let buildBID = try CleanupExecutionIdentity.capture(at: buildB, allowSymbolicLink: false)
+
+        let p2PrefStore = ProPreferenceLedgerStore(storageURL: tmpHome.appendingPathComponent("p2-prefs.json"), evolutionMemoryURL: nil)
+        let openBox = OptionalOpenPathsBox([])
+        let shieldEngine = ProAutopilotExecutionEngine(
+            homeDirectory: tmpHome,
+            ledgerURL: tmpHome.appendingPathComponent("p2-ledger.json"),
+            licenseGate: gate,
+            preferenceStore: p2PrefStore,
+            planStore: PendingAgentOptimizationPlanStore(storageURL: tmpHome.appendingPathComponent("p2-plans.json")),
+            isolatedTrashDirectory: tmpTrash,
+            discoveryProvider: { _, _ in
+                [
+                    ProInternalCandidateRecord(domain: .staleWorktree, displayName: "repo-a/.build", displayLocation: "~/a/.build", targetPath: buildA.path, estimatedBytes: 4_096, associatedProject: "shield-repo-a", rebuildCost: "rebuild", fileIdentity: buildAID),
+                    ProInternalCandidateRecord(domain: .staleWorktree, displayName: "repo-b/.build", displayLocation: "~/b/.build", targetPath: buildB.path, estimatedBytes: 4_096, associatedProject: "shield-repo-b", rebuildCost: "rebuild", fileIdentity: buildBID)
+                ]
+            },
+            openFilesProvider: { openBox.paths }
+        )
+        let shieldDisc = await shieldEngine.handle(ProAutopilotIPCRequest(method: "cleannest.pro_discover_candidates"))
+        let shieldSnap = try XCTUnwrap(shieldDisc.payload?.objectValue?["snapshot_id"]?.stringValue)
+        let shieldCands = try XCTUnwrap(shieldDisc.payload?.objectValue?["candidates"]?.arrayValue)
+        let tokA = try XCTUnwrap(shieldCands.first { $0.objectValue?["display_name"] == .string("repo-a/.build") }?.objectValue?["candidate_token"]?.stringValue)
+        let tokB = try XCTUnwrap(shieldCands.first { $0.objectValue?["display_name"] == .string("repo-b/.build") }?.objectValue?["candidate_token"]?.stringValue)
+
+        // MCP add_protect_shield for repo-a/.build -> protects repo-a root & sibling target/
+        let mcpShield = await shieldEngine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_manage_preferences",
+            arguments: ["action": .string("add_protect_shield"), "target_token": .string(tokA)]
+        ))
+        XCTAssertTrue(mcpShield.ok)
+        let ledgerAfterA = p2PrefStore.loadEffectiveLedger()
+        XCTAssertTrue(ledgerAfterA.protectedGitRepoRoots.contains(ProPreferenceLedger.canonicalPath(shieldRepoA.path)))
+        XCTAssertTrue(ledgerAfterA.isPathProtected(shieldRepoA.appendingPathComponent("target").path))
+
+        // Submit repo-b/.build -> verify associatedProject persisted -> transient lsof nil keeps plan pending ->
+        // then retry approvePlan succeeds, and rejectAndProtectItem protects repo-c root.
+        let submitB = await shieldEngine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_submit_plan",
+            arguments: [
+                "snapshot_id": .string(shieldSnap),
+                "goal_summary": .string("Test transient lsof retry and repo-b protection"),
+                "actions": .array([
+                    .object([
+                        "candidate_token": .string(tokB),
+                        "execution_mode": .string("now"),
+                        "rationale": .string("Verify retryable pending state when lsof probe transiently fails")
+                    ])
+                ])
+            ]
+        ))
+        let planBID = try XCTUnwrap(submitB.payload?.objectValue?["plan_id"]?.stringValue)
+        let storedPlanB = try XCTUnwrap(shieldEngine.planStore.plan(id: planBID))
+        XCTAssertEqual(storedPlanB.items.first?.associatedProject, "shield-repo-b")
+
+        // When lsof returns nil, approvePlan keeps plan `.pendingUserConfirmation` (not frozen `.approved`).
+        openBox.set(nil)
+        let probeFailedPlan = try await shieldEngine.approvePlan(planID: planBID)
+        XCTAssertEqual(probeFailedPlan.status, .pendingUserConfirmation)
+        XCTAssertEqual(probeFailedPlan.executedOutcomes.first?.status, .skippedProbeUnavailable)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: buildB.path))
+
+        // Retry after lsof recovers -> succeeds and transitions to `.approved`!
+        openBox.set([])
+        let retriedPlan = try await shieldEngine.approvePlan(planID: planBID)
+        XCTAssertEqual(retriedPlan.status, .approved)
+        XCTAssertEqual(retriedPlan.executedOutcomes.last?.status, .executedNow)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: buildB.path))
+
+        // Verify rejectAndProtectItem also writes repo root shield for `.staleWorktree`.
+        let shieldRepoC = tmpHome.appendingPathComponent("orca/workspaces/shield-repo-c", isDirectory: true)
+        try initRealGitRepo(at: shieldRepoC, dirty: false)
+        let buildC = shieldRepoC.appendingPathComponent(".build", isDirectory: true)
+        try FileManager.default.createDirectory(at: buildC, withIntermediateDirectories: true)
+        let rejectPlan = PendingAgentOptimizationPlan(
+            snapshotID: "snap_reject_c",
+            goalSummary: "Reject repo-c build",
+            items: [
+                PendingAgentOptimizationItem(
+                    candidateToken: "cand_stale_worktree_0123456789abcdef01234567",
+                    domain: .staleWorktree,
+                    consequence: .moveToTrash,
+                    displayName: "repo-c/.build",
+                    displayLocation: "~/c/.build",
+                    targetPath: buildC.path,
+                    associatedProject: "shield-repo-c",
+                    estimatedBytes: 4_096,
+                    executionMode: .now,
+                    rationale: "Test GUI reject writes repo root shield"
+                )
+            ]
+        )
+        shieldEngine.planStore.upsert(rejectPlan)
+        let updatedAfterReject = try shieldEngine.rejectAndProtectItem(planID: rejectPlan.id, itemID: rejectPlan.items[0].id)
+        XCTAssertTrue(updatedAfterReject.protectedGitRepoRoots.contains(ProPreferenceLedger.canonicalPath(shieldRepoC.path)))
+        XCTAssertTrue(updatedAfterReject.isPathProtected(shieldRepoC.appendingPathComponent("packages/web/.turbo").path))
+
+        // Ollama partial < 24h filtered out, >= 24h kept; orphanedHubBlobs skipped when openPaths == nil.
+        let now = Date()
+        let shaRecent = String(repeating: "1", count: 64)
+        let shaOld = String(repeating: "2", count: 64)
+        let recentPartial = tmpHome.appendingPathComponent(".ollama/models/blobs/sha256-\(shaRecent)-partial-0")
+        let oldPartial = tmpHome.appendingPathComponent(".ollama/models/blobs/sha256-\(shaOld)-partial-1")
+        try FileManager.default.createDirectory(at: recentPartial.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x66, count: 8_192).write(to: recentPartial)
+        try Data(repeating: 0x77, count: 8_192).write(to: oldPartial)
+        try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-3_600)], ofItemAtPath: recentPartial.path)
+        try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-30 * 3_600)], ofItemAtPath: oldPartial.path)
+
+        let hfHubRepo = tmpHome.appendingPathComponent(".cache/huggingface/hub/models--org--orphan-hub", isDirectory: true)
+        let hfOrphanBlob = hfHubRepo.appendingPathComponent("blobs/\(String(repeating: "9", count: 64))")
+        let hfSnapDir = hfHubRepo.appendingPathComponent("snapshots/rev1", isDirectory: true)
+        try FileManager.default.createDirectory(at: hfOrphanBlob.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: hfSnapDir, withIntermediateDirectories: true)
+        try Data(repeating: 0x88, count: 8_192).write(to: hfOrphanBlob)
+
+        let blobOpenBox = OptionalOpenPathsBox([])
+        let blobEngine = ProAutopilotExecutionEngine(
+            homeDirectory: tmpHome,
+            ledgerURL: tmpHome.appendingPathComponent("blob-ledger.json"),
+            licenseGate: gate,
+            preferenceStore: ProPreferenceLedgerStore(storageURL: tmpHome.appendingPathComponent("blob-prefs.json"), evolutionMemoryURL: nil),
+            planStore: PendingAgentOptimizationPlanStore(storageURL: tmpHome.appendingPathComponent("blob-plans.json")),
+            openFilesProvider: { blobOpenBox.paths },
+            clock: { now }
+        )
+        let discOpenOK = await blobEngine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_discover_candidates",
+            arguments: ["domains": .array([.string("orphan_model_blob")])]
+        ))
+        let blobNamesOK = Set(discOpenOK.payload?.objectValue?["candidates"]?.arrayValue?.compactMap {
+            $0.objectValue?["display_name"]?.stringValue
+        } ?? [])
+        XCTAssertFalse(blobNamesOK.contains(recentPartial.lastPathComponent), "< 24h active Ollama partial must be filtered out")
+        XCTAssertTrue(blobNamesOK.contains(oldPartial.lastPathComponent), ">= 24h stale Ollama partial must be discovered")
+        XCTAssertTrue(blobNamesOK.contains(hfOrphanBlob.lastPathComponent), "orphanedHubBlobs discovered when lsof succeeds")
+
+        // When lsof returns nil, orphanedHubBlobs MUST be skipped.
+        blobOpenBox.set(nil)
+        let discOpenNil = await blobEngine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_discover_candidates",
+            arguments: ["domains": .array([.string("orphan_model_blob")])]
+        ))
+        let blobNamesNil = Set(discOpenNil.payload?.objectValue?["candidates"]?.arrayValue?.compactMap {
+            $0.objectValue?["display_name"]?.stringValue
+        } ?? [])
+        XCTAssertFalse(blobNamesNil.contains(hfOrphanBlob.lastPathComponent), "orphanedHubBlobs must be skipped when openPaths == nil")
+
+        // Intra-root intermediate symlink pointing to another directory within the same root MUST be rejected.
+        let uvRoot = tmpHome.appendingPathComponent(".cache/uv", isDirectory: true)
+        let realSub = uvRoot.appendingPathComponent("real-sub", isDirectory: true)
+        let linkSub = uvRoot.appendingPathComponent("link-sub", isDirectory: true)
+        try FileManager.default.createDirectory(at: realSub, withIntermediateDirectories: true)
+        let realWheel = realSub.appendingPathComponent("pkg.whl")
+        try Data("wheel".utf8).write(to: realWheel)
+        try FileManager.default.createSymbolicLink(at: linkSub, withDestinationURL: realSub)
+
+        let strictPolicy = SafePathPolicy(homeDirectory: tmpHome)
+        XCTAssertNoThrow(try strictPolicy.resolvedProAutopilotTarget(realWheel, domain: .packageStoreOrphan))
+        let viaIntraRootSymlink = linkSub.appendingPathComponent("pkg.whl")
+        XCTAssertThrowsError(try strictPolicy.resolvedProAutopilotTarget(viaIntraRootSymlink, domain: .packageStoreOrphan)) { error in
+            XCTAssertEqual(error as? SafePathError, .symbolicLink)
+        }
+    }
+
     // MARK: - Git Repo & Backdate Helpers for Real-Domain Integration Tests
 
     private func initRealGitRepo(at repoURL: URL, dirty: Bool) throws {
@@ -1569,6 +2375,37 @@ private final class OptionalOpenPathsBox: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         value = next
+    }
+}
+
+private final class RunningEnginesBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Set<ContainerEngineKind>
+    init(_ initial: Set<ContainerEngineKind>) { value = initial }
+    var engines: Set<ContainerEngineKind> {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+    func set(_ next: Set<ContainerEngineKind>) {
+        lock.lock()
+        defer { lock.unlock() }
+        value = next
+    }
+}
+
+private final class CounterBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count: Int = 0
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+    func increment() {
+        lock.lock()
+        count += 1
+        lock.unlock()
     }
 }
 

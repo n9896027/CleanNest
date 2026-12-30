@@ -22,13 +22,18 @@ extension AppStore {
         guard !demoMode, agentAutopilotBroker == nil else { return }
 
         let prefStore = ProPreferenceLedgerStore()
-        let deferred = DeferredCleanupQueueService()
+        let workspaceRoots = optedInWorkspaceRoots
+        let deferred = DeferredCleanupQueueService(
+            preferenceStore: prefStore,
+            authorizedWorkspaceRoots: workspaceRoots
+        )
         let plans = PendingAgentOptimizationPlanStore()
         let engine = ProAutopilotExecutionEngine(
             licenseGate: proLicenseGate,
             preferenceStore: prefStore,
             deferredQueue: deferred,
-            planStore: plans
+            planStore: plans,
+            authorizedWorkspaceRoots: workspaceRoots
         )
         let broker = ProAutopilotIPCBrokerServer(engine: engine)
 

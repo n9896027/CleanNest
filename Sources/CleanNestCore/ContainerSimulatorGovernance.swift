@@ -22,20 +22,205 @@ public enum ContainerEngineKind: String, CaseIterable, Codable, Identifiable, Se
         }
     }
 
-    public func defaultStorageURL(homeDirectory: URL) -> URL {
+    public var storageRootComponents: [String] {
         switch self {
         case .dockerDesktop:
-            return homeDirectory.appendingPathComponent("Library/Containers/com.docker.docker/Data/vms", isDirectory: true)
+            return ["Library", "Containers", "com.docker.docker", "Data", "vms"]
         case .orbStack:
-            return homeDirectory.appendingPathComponent(".orbstack/data", isDirectory: true)
+            return [".orbstack", "data"]
         case .colima:
-            return homeDirectory.appendingPathComponent(".colima", isDirectory: true)
+            return [".colima"]
         case .lima:
-            return homeDirectory.appendingPathComponent(".lima", isDirectory: true)
+            return [".lima"]
         case .podmanMachine:
-            return homeDirectory.appendingPathComponent(".local/share/containers/podman/machine", isDirectory: true)
+            return [".local", "share", "containers", "podman", "machine"]
         case .appleContainer:
-            return homeDirectory.appendingPathComponent("Library/Application Support/com.apple.container", isDirectory: true)
+            return ["Library", "Application Support", "com.apple.container"]
+        }
+    }
+
+    public func defaultStorageURL(homeDirectory: URL) -> URL {
+        storageRootComponents.reduce(homeDirectory) { partial, component in
+            partial.appendingPathComponent(component, isDirectory: true)
+        }
+    }
+
+    /// Single source of truth shared by discovery, execution (`SafePathPolicy.resolvedProAutopilotTarget`),
+    /// and restore validation (`SafePathPolicy.isValidProAutopilotRestoreDestination`).
+    /// Never accepts `.DS_Store`, hidden files, directories, or arbitrary non-disk metadata.
+    public func isValidVirtualDiskRelativeComponents(_ components: [String]) -> Bool {
+        guard !components.isEmpty, components.count <= 4 else { return false }
+        for segment in components {
+            if segment.isEmpty || segment == "." || segment == ".." { return false }
+        }
+        guard let leaf = components.last else { return false }
+        let lowerLeaf = leaf.lowercased()
+        if lowerLeaf == ".ds_store" || lowerLeaf.hasPrefix(".") {
+            return false
+        }
+        let parentSegments = components.dropLast()
+        let ext = (leaf as NSString).pathExtension.lowercased()
+
+        switch self {
+        case .dockerDesktop:
+            // e.g. `0/data/Docker.raw`, `0/data/Docker.qcow2`, `0/Docker.raw`, `Docker.raw`
+            guard components.count <= 3,
+                  parentSegments.allSatisfy({ !$0.hasPrefix(".") }),
+                  lowerLeaf == "docker.raw" || lowerLeaf == "docker.qcow2" else {
+                return false
+            }
+            return true
+
+        case .orbStack:
+            // e.g. `data.img`, `disk.img`, `machines/<name>/disk.img`, `*.raw`, `*.qcow2`
+            guard components.count <= 3,
+                  parentSegments.allSatisfy({ !$0.hasPrefix(".") }),
+                  lowerLeaf == "data.img" || lowerLeaf == "disk.img"
+                    || ext == "img" || ext == "raw" || ext == "qcow2" else {
+                return false
+            }
+            return true
+
+        case .colima:
+            // e.g. `_lima/<instance>/diffdisk` or `<instance>/diffdisk`
+            let isDiskLeaf = lowerLeaf == "diffdisk" || ext == "raw" || ext == "qcow2" || ext == "img"
+            guard isDiskLeaf else { return false }
+            if components.count == 3 {
+                let first = components[0]
+                let instance = components[1]
+                return first == "_lima" && !instance.hasPrefix(".") && !instance.hasPrefix("_")
+            }
+            if components.count == 2 {
+                let instance = components[0]
+                return !instance.hasPrefix(".") && !instance.hasPrefix("_")
+            }
+            return false
+
+        case .lima:
+            // e.g. `<instance>/diffdisk`
+            guard components.count == 2 else { return false }
+            let instance = components[0]
+            return !instance.hasPrefix(".") && !instance.hasPrefix("_") && lowerLeaf == "diffdisk"
+
+        case .podmanMachine:
+            // e.g. `applehv/<name>.raw`, `qemu/<name>.qcow2`, `libkrun/<name>.raw`, or `<name>.raw`
+            guard components.count <= 3,
+                  parentSegments.allSatisfy({ !$0.hasPrefix(".") }),
+                  ext == "raw" || ext == "qcow2" else {
+                return false
+            }
+            return true
+
+        case .appleContainer:
+            // e.g. `*.img`, `containers/<id>/rootfs.img`, `volumes/<name>/disk.img`
+            guard components.count <= 4,
+                  parentSegments.allSatisfy({ !$0.hasPrefix(".") }),
+                  ext == "img" || ext == "raw" else {
+                return false
+            }
+            return true
+        }
+    }
+
+    public struct DiscoveredVirtualDiskFile: Equatable, Sendable {
+        public let engine: ContainerEngineKind
+        public let url: URL
+        public let allocatedBytes: Int64
+        public let modifiedAt: Date?
+
+        public init(engine: ContainerEngineKind, url: URL, allocatedBytes: Int64, modifiedAt: Date?) {
+            self.engine = engine
+            self.url = url
+            self.allocatedBytes = max(0, allocatedBytes)
+            self.modifiedAt = modifiedAt
+        }
+    }
+
+    /// Identifies which container engine owns `targetURL` under `homeDirectory` (using canonical paths).
+    public static func matchingEngine(for targetURL: URL, homeDirectory: URL) -> ContainerEngineKind? {
+        let normalizedTarget = SafePathPolicy.normalizedRealPOSIXPath(targetURL.resolvingSymlinksInPath())
+        let stdHome = homeDirectory.resolvingSymlinksInPath().standardizedFileURL
+        for engine in Self.allCases {
+            let root = engine.defaultStorageURL(homeDirectory: stdHome)
+            let normalizedRoot = SafePathPolicy.normalizedRealPOSIXPath(root)
+            if normalizedTarget.hasPrefix(normalizedRoot + "/") {
+                return engine
+            }
+        }
+        return nil
+    }
+
+    /// Safely enumerates real, non-symlink regular virtual disk files for this engine
+    /// under `homeDirectory`, enforcing same-device `lstat` checks at every segment and
+    /// never falling back to `.DS_Store` or arbitrary subdirectories.
+    public func locateVirtualDiskFiles(homeDirectory: URL) -> [DiscoveredVirtualDiskFile] {
+        let stdHome = homeDirectory.standardizedFileURL
+        var homeInfo = stat()
+        guard stdHome.path.withCString({ Darwin.lstat($0, &homeInfo) }) == 0,
+              (homeInfo.st_mode & S_IFMT) == S_IFDIR else {
+            return []
+        }
+        let expectedDevice = homeInfo.st_dev
+
+        var rootCursor = stdHome
+        for component in storageRootComponents {
+            rootCursor.appendPathComponent(component, isDirectory: true)
+            var dirInfo = stat()
+            guard rootCursor.path.withCString({ Darwin.lstat($0, &dirInfo) }) == 0,
+                  (dirInfo.st_mode & S_IFMT) == S_IFDIR,
+                  dirInfo.st_dev == expectedDevice else {
+                return []
+            }
+        }
+
+        let canonicalRoot = rootCursor.resolvingSymlinksInPath().standardizedFileURL
+        let fm = FileManager.default
+        var found: [DiscoveredVirtualDiskFile] = []
+        var stack: [(dir: URL, relative: [String])] = [(canonicalRoot, [])]
+        var budget = 4_096
+
+        while let (currentDir, relPath) = stack.popLast(), budget > 0 {
+            guard relPath.count < 4,
+                  let names = try? fm.contentsOfDirectory(atPath: currentDir.path) else {
+                continue
+            }
+            for name in names.sorted() {
+                if budget <= 0 { break }
+                budget -= 1
+                if name.isEmpty || name == "." || name == ".." { continue }
+                let childURL = currentDir.appendingPathComponent(name, isDirectory: false)
+                var st = stat()
+                guard childURL.path.withCString({ Darwin.lstat($0, &st) }) == 0,
+                      st.st_dev == expectedDevice else {
+                    continue
+                }
+                let fileType = st.st_mode & S_IFMT
+                if fileType == S_IFLNK { continue }
+                let nextRel = relPath + [name]
+                if fileType == S_IFREG {
+                    guard isValidVirtualDiskRelativeComponents(nextRel) else { continue }
+                    let allocated = max(0, Int64(st.st_blocks) * 512)
+                    guard allocated > 0 else { continue }
+                    let modDate = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
+                    found.append(DiscoveredVirtualDiskFile(
+                        engine: self,
+                        url: childURL.standardizedFileURL,
+                        allocatedBytes: allocated,
+                        modifiedAt: modDate
+                    ))
+                } else if fileType == S_IFDIR {
+                    if !name.hasPrefix(".") && nextRel.count < 4 {
+                        stack.append((childURL, nextRel))
+                    }
+                }
+            }
+        }
+
+        return found.sorted { lhs, rhs in
+            if lhs.allocatedBytes != rhs.allocatedBytes {
+                return lhs.allocatedBytes > rhs.allocatedBytes
+            }
+            return lhs.url.path < rhs.url.path
         }
     }
 
