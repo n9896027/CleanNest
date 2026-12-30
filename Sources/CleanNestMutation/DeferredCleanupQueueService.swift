@@ -3,6 +3,29 @@ import CleanNestCore
 import Darwin
 import Foundation
 
+/// Thread-safe shared container for dynamically updated authorized workspace roots.
+internal final class AuthorizedWorkspaceRootsBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [URL]
+
+    init(_ initial: [URL]) {
+        self.storage = initial.map(\.standardizedFileURL)
+    }
+
+    var roots: [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+
+    func replace(with next: [URL]) {
+        let normalized = next.map(\.standardizedFileURL)
+        lock.lock()
+        storage = normalized
+        lock.unlock()
+    }
+}
+
 /// Zero-polling exit-triggered deferred cleanup queue.
 /// Watches GUI app termination (`NSWorkspace.didTerminateApplicationNotification`)
 /// and non-GUI process exit (`DispatchSource.makeProcessSource(..., eventMask: .exit)`).
@@ -18,9 +41,12 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
     public let queueURL: URL
     public let ledgerURL: URL
     public let homeDirectory: URL
-    public let authorizedWorkspaceRoots: [URL]
+    public var authorizedWorkspaceRoots: [URL] {
+        workspaceRootsBox.roots
+    }
     public let preferenceStore: ProPreferenceLedgerStore
     public let settleDelaySeconds: TimeInterval
+    private let workspaceRootsBox: AuthorizedWorkspaceRootsBox
     private let openFilesProvider: OpenFilesProvider
     private let domainTrashExecutor: DomainTrashExecutor
     private let gitStatusProvider: GitStatusProvider
@@ -48,11 +74,11 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
         runningContainerEnginesProvider: RunningContainerEnginesProvider? = nil
     ) {
         let stdHome = homeDirectory.standardizedFileURL
-        let stdWorkspaces = authorizedWorkspaceRoots.map(\.standardizedFileURL)
+        let rootsBox = AuthorizedWorkspaceRootsBox(authorizedWorkspaceRoots)
         self.queueURL = queueURL.standardizedFileURL
         self.ledgerURL = ledgerURL.standardizedFileURL
         self.homeDirectory = stdHome
-        self.authorizedWorkspaceRoots = stdWorkspaces
+        self.workspaceRootsBox = rootsBox
         self.preferenceStore = preferenceStore
         self.settleDelaySeconds = max(0.01, settleDelaySeconds)
         let resolvedOpenFilesProvider: OpenFilesProvider = openFilesProvider ?? {
@@ -72,7 +98,7 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
                 let service = TrashService(
                     policy: SafePathPolicy(
                         homeDirectory: stdHome,
-                        optedInWorkspaceRoots: stdWorkspaces
+                        optedInWorkspaceRoots: rootsBox.roots
                     ),
                     applicationRecycler: { _ in nil },
                     cleanupActivityProbe: {
@@ -106,6 +132,10 @@ public final class DeferredCleanupQueueService: @unchecked Sendable {
 
     deinit {
         stop()
+    }
+
+    public func updateAuthorizedWorkspaceRoots(_ roots: [URL]) {
+        workspaceRootsBox.replace(with: roots)
     }
 
     public func allItems() -> [DeferredCleanupQueueItem] {

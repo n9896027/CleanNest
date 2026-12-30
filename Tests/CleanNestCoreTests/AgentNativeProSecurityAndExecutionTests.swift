@@ -2318,6 +2318,183 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         }
     }
 
+    func testDynamicAuthorizedWorkspaceRootsSyncEnablesExternalWorktreePreflightCleanupAndRestore() async throws {
+        let tmpHome = try makeTempDir(prefix: "cn-dyn-home")
+        let extWorkspace = try makeTempDir(prefix: "cn-dyn-extvol")
+        let tmpTrash = tmpHome.appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpTrash, withIntermediateDirectories: true)
+        let (_, gate) = try makeProGate(in: tmpHome, activate: true)
+
+        let now = Date()
+        let staleDate = now.addingTimeInterval(-15 * 86_400)
+
+        let cleanNowRepo = extWorkspace.appendingPathComponent("dyn-clean-now", isDirectory: true)
+        let dirtyNowRepo = extWorkspace.appendingPathComponent("dyn-dirty-now", isDirectory: true)
+        let cleanDeferredRepo = extWorkspace.appendingPathComponent("dyn-clean-deferred", isDirectory: true)
+        let dirtyDeferredRepo = extWorkspace.appendingPathComponent("dyn-dirty-deferred", isDirectory: true)
+        try initRealGitRepo(at: cleanNowRepo, dirty: false)
+        try initRealGitRepo(at: dirtyNowRepo, dirty: true)
+        try initRealGitRepo(at: cleanDeferredRepo, dirty: false)
+        try initRealGitRepo(at: dirtyDeferredRepo, dirty: true)
+
+        let cleanNowBuild = cleanNowRepo.appendingPathComponent(".build", isDirectory: true)
+        let dirtyNowBuild = dirtyNowRepo.appendingPathComponent(".build", isDirectory: true)
+        let cleanDeferredBuild = cleanDeferredRepo.appendingPathComponent(".build", isDirectory: true)
+        let dirtyDeferredBuild = dirtyDeferredRepo.appendingPathComponent(".build", isDirectory: true)
+        for (dir, file, payload) in [
+            (cleanNowBuild, "now.o", "clean-now-artifact"),
+            (dirtyNowBuild, "dirty.o", "dirty-now-artifact"),
+            (cleanDeferredBuild, "deferred-clean.o", "clean-deferred-artifact"),
+            (dirtyDeferredBuild, "deferred-dirty.o", "dirty-deferred-artifact")
+        ] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data(payload.utf8).write(to: dir.appendingPathComponent(file))
+        }
+        for repo in [cleanNowRepo, dirtyNowRepo, cleanDeferredRepo, dirtyDeferredRepo] {
+            try backdateTree(at: repo, to: staleDate)
+        }
+
+        let prefStore = ProPreferenceLedgerStore(
+            storageURL: tmpHome.appendingPathComponent("dyn-prefs.json"),
+            evolutionMemoryURL: nil
+        )
+        let ledgerURL = tmpHome.appendingPathComponent("dyn-ledger.json")
+        // Mirror AppStore startup where deferredQueue and engine are created before async workspace loading finishes.
+        let deferredQueue = DeferredCleanupQueueService(
+            queueURL: tmpHome.appendingPathComponent("dyn-deferred-queue.json"),
+            ledgerURL: ledgerURL,
+            homeDirectory: tmpHome,
+            preferenceStore: prefStore,
+            settleDelaySeconds: 0.01,
+            authorizedWorkspaceRoots: [],
+            isolatedTrashDirectory: tmpTrash,
+            openFilesProvider: { [] }
+        )
+        let engine = ProAutopilotExecutionEngine(
+            homeDirectory: tmpHome,
+            ledgerURL: ledgerURL,
+            licenseGate: gate,
+            preferenceStore: prefStore,
+            deferredQueue: deferredQueue,
+            planStore: PendingAgentOptimizationPlanStore(storageURL: tmpHome.appendingPathComponent("dyn-plans.json")),
+            authorizedWorkspaceRoots: [],
+            isolatedTrashDirectory: tmpTrash,
+            openFilesProvider: { [] },
+            clock: { now }
+        )
+
+        XCTAssertTrue(engine.authorizedWorkspaceRoots.isEmpty)
+        XCTAssertTrue(deferredQueue.authorizedWorkspaceRoots.isEmpty)
+
+        // Before dynamic workspace injection, external workspace targets are not discovered.
+        let initialDisc = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_discover_candidates",
+            arguments: ["domains": .array([.string("stale_worktree")])]
+        ))
+        XCTAssertTrue(initialDisc.ok)
+        let initialCandidates = initialDisc.payload?.objectValue?["candidates"]?.arrayValue ?? []
+        XCTAssertTrue(initialCandidates.isEmpty)
+
+        // Dynamically inject the external workspace root into the engine and verify cascade to deferredQueue.
+        engine.updateAuthorizedWorkspaceRoots([extWorkspace])
+        XCTAssertEqual(engine.authorizedWorkspaceRoots, [extWorkspace.standardizedFileURL])
+        XCTAssertEqual(deferredQueue.authorizedWorkspaceRoots, [extWorkspace.standardizedFileURL])
+
+        // 1) Engine path: discover external stale worktree artifacts, enforce live Git dirty preflight,
+        //    trash clean target via real TrashService, and restore it cleanly via pro_undo_transaction.
+        let syncedDisc = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_discover_candidates",
+            arguments: ["domains": .array([.string("stale_worktree")])]
+        ))
+        XCTAssertTrue(syncedDisc.ok)
+        let snapID = try XCTUnwrap(syncedDisc.payload?.objectValue?["snapshot_id"]?.stringValue)
+        let candidates = try XCTUnwrap(syncedDisc.payload?.objectValue?["candidates"]?.arrayValue)
+        let cleanNowToken = try XCTUnwrap(
+            candidates.first { $0.objectValue?["display_name"] == .string("dyn-clean-now/.build") }?
+                .objectValue?["candidate_token"]?.stringValue
+        )
+        let dirtyNowToken = try XCTUnwrap(
+            candidates.first { $0.objectValue?["display_name"] == .string("dyn-dirty-now/.build") }?
+                .objectValue?["candidate_token"]?.stringValue
+        )
+
+        let submitResp = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_submit_plan",
+            arguments: [
+                "snapshot_id": .string(snapID),
+                "goal_summary": .string("Clean external workspace build caches after dynamic root sync"),
+                "actions": .array([
+                    .object([
+                        "candidate_token": .string(cleanNowToken),
+                        "execution_mode": .string("now"),
+                        "rationale": .string("Clean stale build directory in dynamically synced clean worktree")
+                    ]),
+                    .object([
+                        "candidate_token": .string(dirtyNowToken),
+                        "execution_mode": .string("now"),
+                        "rationale": .string("Verify live Git dirty preflight blocks dirty external worktree")
+                    ])
+                ])
+            ]
+        ))
+        XCTAssertTrue(submitResp.ok)
+        let planID = try XCTUnwrap(submitResp.payload?.objectValue?["plan_id"]?.stringValue)
+
+        let approvedPlan = try await engine.approvePlan(planID: planID)
+        let outcomesByName = Dictionary(uniqueKeysWithValues: approvedPlan.executedOutcomes.map { ($0.displayName, $0) })
+        XCTAssertEqual(outcomesByName["dyn-clean-now/.build"]?.status, .executedNow)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cleanNowBuild.path))
+        XCTAssertEqual(outcomesByName["dyn-dirty-now/.build"]?.status, .rejectedProtected)
+        XCTAssertTrue(outcomesByName["dyn-dirty-now/.build"]?.detail.contains("git_worktree_dirty") == true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dirtyNowBuild.path))
+
+        let txID = try XCTUnwrap(approvedPlan.transactionID)
+        let undoResp = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_undo_transaction",
+            arguments: ["transaction_id": .string(txID)]
+        ))
+        XCTAssertTrue(undoResp.ok)
+        XCTAssertEqual(undoResp.payload?.objectValue?["restored_count"], .number(1))
+        XCTAssertEqual(undoResp.payload?.objectValue?["failed_count"], .number(0))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cleanNowBuild.appendingPathComponent("now.o").path))
+
+        // 2) Deferred queue path: verify cascaded workspace roots enable live Git dirty preflight and real trashing.
+        let cleanDeferredID = try CleanupExecutionIdentity.capture(at: cleanDeferredBuild, allowSymbolicLink: false)
+        let dirtyDeferredID = try CleanupExecutionIdentity.capture(at: dirtyDeferredBuild, allowSymbolicLink: false)
+        let cleanDeferredItem = try deferredQueue.enqueue(DeferredCleanupQueueItem(
+            transactionID: "tx_dyn_deferred_clean",
+            domain: .staleWorktree,
+            path: cleanDeferredBuild.path,
+            displayName: "dyn-clean-deferred/.build",
+            associatedProject: "dyn-clean-deferred",
+            allocatedBytes: 4_096,
+            expectedDeviceID: cleanDeferredID.deviceID,
+            expectedInode: cleanDeferredID.fileID,
+            expectedMtimeSeconds: cleanDeferredID.modificationSeconds,
+            expectedMtimeNanoseconds: cleanDeferredID.modificationNanoseconds
+        ))
+        let dirtyDeferredItem = try deferredQueue.enqueue(DeferredCleanupQueueItem(
+            transactionID: "tx_dyn_deferred_dirty",
+            domain: .staleWorktree,
+            path: dirtyDeferredBuild.path,
+            displayName: "dyn-dirty-deferred/.build",
+            associatedProject: "dyn-dirty-deferred",
+            allocatedBytes: 4_096,
+            expectedDeviceID: dirtyDeferredID.deviceID,
+            expectedInode: dirtyDeferredID.fileID,
+            expectedMtimeSeconds: dirtyDeferredID.modificationSeconds,
+            expectedMtimeNanoseconds: dirtyDeferredID.modificationNanoseconds
+        ))
+
+        let processedDeferred = await deferredQueue.triggerExitCheck(now: now)
+        let deferredByID = Dictionary(uniqueKeysWithValues: processedDeferred.map { ($0.id, $0) })
+        XCTAssertEqual(deferredByID[cleanDeferredItem.id]?.status, .completed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cleanDeferredBuild.path))
+        XCTAssertEqual(deferredByID[dirtyDeferredItem.id]?.status, .failed)
+        XCTAssertTrue(deferredByID[dirtyDeferredItem.id]?.errorDescription?.contains("git_worktree_dirty") == true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dirtyDeferredBuild.path))
+    }
+
     // MARK: - Git Repo & Backdate Helpers for Real-Domain Integration Tests
 
     private func initRealGitRepo(at repoURL: URL, dirty: Bool) throws {

@@ -186,8 +186,12 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
     public let planStore: PendingAgentOptimizationPlanStore
     public let turboCoordinator: LLMTurboCoordinator
 
+    public var authorizedWorkspaceRoots: [URL] {
+        workspaceRootsBox.roots
+    }
+
     private let customDarwinUserRoot: URL?
-    private let authorizedWorkspaceRoots: [URL]
+    private let workspaceRootsBox: AuthorizedWorkspaceRootsBox
     private let isolatedTrashDirectory: URL?
     private let signingKey: SymmetricKey
     private let discoveryProvider: CandidateDiscoveryProvider
@@ -230,7 +234,8 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
     ) {
         let stdHome = homeDirectory.standardizedFileURL
         let stdDarwinRoot = customDarwinUserRoot?.standardizedFileURL
-        let stdWorkspaces = authorizedWorkspaceRoots.map(\.standardizedFileURL)
+        let rootsBox = AuthorizedWorkspaceRootsBox(authorizedWorkspaceRoots)
+        let stdWorkspaces = rootsBox.roots
         let stdIsolatedTrash = isolatedTrashDirectory?.standardizedFileURL
 
         self.homeDirectory = stdHome
@@ -240,7 +245,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
         self.planStore = planStore
         self.turboCoordinator = turboCoordinator
         self.customDarwinUserRoot = stdDarwinRoot
-        self.authorizedWorkspaceRoots = stdWorkspaces
+        self.workspaceRootsBox = rootsBox
         self.isolatedTrashDirectory = stdIsolatedTrash
 
         let resolvedOpenFilesProvider: OpenFilesProvider = openFilesProvider ?? {
@@ -270,7 +275,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 let service = TrashService(
                     policy: SafePathPolicy(
                         homeDirectory: stdHome,
-                        optedInWorkspaceRoots: stdWorkspaces
+                        optedInWorkspaceRoots: rootsBox.roots
                     ),
                     applicationRecycler: { _ in nil },
                     cleanupActivityProbe: {
@@ -325,7 +330,7 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
             await Self.defaultDiscoverCandidates(
                 homeDirectory: stdHome,
                 customDarwinUserRoot: stdDarwinRoot,
-                authorizedWorkspaceRoots: stdWorkspaces,
+                authorizedWorkspaceRoots: rootsBox.roots,
                 domains: domains,
                 openFilesProvider: resolvedOpenFilesProvider,
                 runningContainerEnginesProvider: resolvedRunningContainerEnginesProvider,
@@ -333,6 +338,11 @@ public final class ProAutopilotExecutionEngine: @unchecked Sendable {
                 now: clock()
             )
         }
+    }
+
+    public func updateAuthorizedWorkspaceRoots(_ roots: [URL]) {
+        workspaceRootsBox.replace(with: roots)
+        deferredQueue.updateAuthorizedWorkspaceRoots(roots)
     }
 
     // MARK: - IPC Request Dispatch

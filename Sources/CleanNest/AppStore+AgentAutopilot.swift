@@ -80,6 +80,15 @@ extension AppStore {
         agentAutopilotBrokerRunning = false
     }
 
+    func syncAgentAutopilotWorkspaceRoots() {
+        let roots = optedInWorkspaceRoots
+        agentAutopilotEngine?.updateAuthorizedWorkspaceRoots(roots)
+        if let deferred = agentAutopilotDeferredQueue,
+           deferred !== agentAutopilotEngine?.deferredQueue {
+            deferred.updateAuthorizedWorkspaceRoots(roots)
+        }
+    }
+
     func refreshAgentAutopilotState() {
         guard !demoMode else {
             syncActiveAgentApprovalPlanIfNeeded(autoPresentIfWindowVisible: false)
