@@ -677,6 +677,899 @@ final class AgentNativeProSecurityAndExecutionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: modelFile.path))
         XCTAssertEqual(approved.reconciliation?.trashedAllocatedBytes, 16_384)
     }
+
+    // MARK: - R1 Audit [P1-1]: lsof Probe Failure Fail-Closed & /private Alias Normalization
+
+    func testLsofProbeFailureIsFailClosedInEngineAndDeferredQueueAndNormalizesPrivateAliases() async throws {
+        let root = try makeTempDir(prefix: "cn-p1-1")
+        let (_, gate) = try makeProGate(in: root, activate: true)
+        let (_, trashExec) = try makeFakeTrash(home: root)
+        let prefStore = ProPreferenceLedgerStore(storageURL: root.appendingPathComponent("prefs.json"), evolutionMemoryURL: nil)
+        _ = try prefStore.mutateGUI { $0.authorizedTier0Domains = [.regenerableCache] }
+
+        let tier0File = root.appendingPathComponent("Library/Caches/probe-nil/a.cache")
+        let tier1File = root.appendingPathComponent("Library/Caches/probe-nil/b.gguf")
+        let id0 = try writeTargetFile(tier0File, size: 4_096)
+        let id1 = try writeTargetFile(tier1File, size: 8_192)
+
+        let openBox = OptionalOpenPathsBox(nil)
+        let engine = ProAutopilotExecutionEngine(
+            homeDirectory: root,
+            ledgerURL: root.appendingPathComponent("ledger.json"),
+            licenseGate: gate,
+            preferenceStore: prefStore,
+            planStore: PendingAgentOptimizationPlanStore(storageURL: root.appendingPathComponent("plans.json")),
+            discoveryProvider: { _, _ in
+                [
+                    ProInternalCandidateRecord(
+                        domain: .regenerableCache,
+                        displayName: "a.cache",
+                        displayLocation: "~/Library/Caches/probe-nil/a.cache",
+                        targetPath: tier0File.path,
+                        estimatedBytes: 4_096,
+                        rebuildCost: "auto",
+                        fileIdentity: id0
+                    ),
+                    ProInternalCandidateRecord(
+                        domain: .dormantModelWeight,
+                        displayName: "b.gguf",
+                        displayLocation: "~/Library/Caches/probe-nil/b.gguf",
+                        targetPath: tier1File.path,
+                        estimatedBytes: 8_192,
+                        rebuildCost: "redownload",
+                        fileIdentity: id1
+                    )
+                ]
+            },
+            openFilesProvider: { openBox.paths },
+            trashExecutor: trashExec
+        )
+
+        let disc = await engine.handle(ProAutopilotIPCRequest(method: "cleannest.pro_discover_candidates"))
+        let snapID = try XCTUnwrap(disc.payload?.objectValue?["snapshot_id"]?.stringValue)
+        let cands = try XCTUnwrap(disc.payload?.objectValue?["candidates"]?.arrayValue)
+        let token0 = try XCTUnwrap(cands.first { $0.objectValue?["display_name"] == .string("a.cache") }?.objectValue?["candidate_token"]?.stringValue)
+        let token1 = try XCTUnwrap(cands.first { $0.objectValue?["display_name"] == .string("b.gguf") }?.objectValue?["candidate_token"]?.stringValue)
+
+        // When lsof returns nil, Tier 0 MUST fail closed as skipped_probe_unavailable and leave file untouched.
+        let submit = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_submit_plan",
+            arguments: [
+                "snapshot_id": .string(snapID),
+                "goal_summary": .string("Verify lsof nil probe fail-closed"),
+                "actions": .array([
+                    .object([
+                        "candidate_token": .string(token0),
+                        "rationale": .string("Tier 0 cache cleanup under unavailable lsof")
+                    ]),
+                    .object([
+                        "candidate_token": .string(token1),
+                        "rationale": .string("Tier 1 model cleanup under unavailable lsof")
+                    ])
+                ])
+            ]
+        ))
+        let outcomes = try XCTUnwrap(submit.payload?.objectValue?["outcomes"]?.arrayValue)
+        let outcome0 = try XCTUnwrap(outcomes.first { $0.objectValue?["candidate_token"] == .string(token0) }?.objectValue)
+        XCTAssertEqual(outcome0["status"], .string("skipped_probe_unavailable"))
+        XCTAssertTrue(outcome0["detail"]?.stringValue?.contains("lsof_probe_unavailable") == true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tier0File.path))
+
+        // Tier 1 approvePlan MUST also fail closed when openFilesProvider returns nil.
+        let planID = try XCTUnwrap(submit.payload?.objectValue?["plan_id"]?.stringValue)
+        let approved = try await engine.approvePlan(planID: planID)
+        let approvedOutcome1 = try XCTUnwrap(approved.executedOutcomes.first { $0.candidateToken == token1 })
+        XCTAssertEqual(approvedOutcome1.status, .skippedProbeUnavailable)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tier1File.path))
+
+        // DeferredCleanupQueueService MUST keep items `.queued` (neither executing nor marking `.failed`) when lsof returns nil.
+        let deferredService = DeferredCleanupQueueService(
+            queueURL: root.appendingPathComponent("dq-nil.json"),
+            ledgerURL: root.appendingPathComponent("dq-ledger.json"),
+            homeDirectory: root,
+            settleDelaySeconds: 0.01,
+            openFilesProvider: { openBox.paths },
+            trashExecutor: trashExec
+        )
+        let dqItem = DeferredCleanupQueueItem(
+            transactionID: "tx_nil_probe",
+            domain: .regenerableCache,
+            path: tier0File.path,
+            displayName: "a.cache",
+            allocatedBytes: 4_096,
+            expectedDeviceID: id0.deviceID,
+            expectedInode: id0.fileID,
+            expectedMtimeSeconds: id0.modificationSeconds,
+            expectedMtimeNanoseconds: id0.modificationNanoseconds
+        )
+        _ = try deferredService.enqueue(dqItem)
+        let nilPass = await deferredService.triggerExitCheck()
+        XCTAssertTrue(nilPass.isEmpty)
+        XCTAssertEqual(deferredService.queuedItems().count, 1)
+        XCTAssertEqual(deferredService.allItems().first?.status, .queued)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tier0File.path))
+
+        // Verify /var <-> /private/var alias matching prevents cleanup when open file uses opposite prefix.
+        let privatePath = IdleStorageProbe.systemPath(tier0File.path)
+        let unprefixedVarPath = privatePath.hasPrefix("/private/var/")
+            ? String(privatePath.dropFirst("/private".count))
+            : privatePath
+        openBox.set([privatePath])
+        XCTAssertTrue(IdleStorageProbe.containsOpenFile([privatePath], matchingPath: unprefixedVarPath))
+        XCTAssertTrue(IdleStorageProbe.containsOpenFile([unprefixedVarPath], matchingPath: privatePath))
+
+        let lockedPass = await deferredService.triggerExitCheck()
+        XCTAssertTrue(lockedPass.isEmpty)
+        XCTAssertEqual(deferredService.queuedItems().count, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tier0File.path))
+    }
+
+    // MARK: - R1 Audit [P1-2]: Tier 1 approvePlan Gates & rejectAndProtectItem State Sync
+
+    func testTier1ApprovePlanEnforcesTerminalStateModelFamilyShieldMandatoryIdentityLockedNowSkipAndRejectSync() async throws {
+        let root = try makeTempDir(prefix: "cn-p1-2")
+        let (_, gate) = try makeProGate(in: root, activate: true)
+        let (_, trashExec) = try makeFakeTrash(home: root)
+        let prefStore = ProPreferenceLedgerStore(storageURL: root.appendingPathComponent("prefs.json"), evolutionMemoryURL: nil)
+        let planStore = PendingAgentOptimizationPlanStore(storageURL: root.appendingPathComponent("plans.json"))
+
+        let lockedNowFile = root.appendingPathComponent("Library/Caches/tier1/locked-now.bin")
+        let familyProtectedFile = root.appendingPathComponent("Library/Caches/tier1/qwen.bin")
+        let missingIdentityFile = root.appendingPathComponent("Library/Caches/tier1/no-id.bin")
+        let rejectItemFile = root.appendingPathComponent("Library/Caches/tier1/reject-me.bin")
+        let idLocked = try writeTargetFile(lockedNowFile)
+        let idFamily = try writeTargetFile(familyProtectedFile)
+        _ = try writeTargetFile(missingIdentityFile)
+        let idReject = try writeTargetFile(rejectItemFile)
+
+        let openBox = OptionalOpenPathsBox([lockedNowFile.path])
+        let engine = ProAutopilotExecutionEngine(
+            homeDirectory: root,
+            ledgerURL: root.appendingPathComponent("ledger.json"),
+            licenseGate: gate,
+            preferenceStore: prefStore,
+            planStore: planStore,
+            discoveryProvider: { _, _ in
+                [
+                    ProInternalCandidateRecord(
+                        domain: .dormantModelWeight,
+                        displayName: "locked-now.bin",
+                        displayLocation: "~/Library/Caches/tier1/locked-now.bin",
+                        targetPath: lockedNowFile.path,
+                        estimatedBytes: 8_192,
+                        rebuildCost: "redownload",
+                        fileIdentity: idLocked
+                    ),
+                    ProInternalCandidateRecord(
+                        domain: .dormantModelWeight,
+                        displayName: "qwen.bin",
+                        displayLocation: "~/Library/Caches/tier1/qwen.bin",
+                        targetPath: familyProtectedFile.path,
+                        modelFamilyKey: "qwen-32b",
+                        estimatedBytes: 8_192,
+                        rebuildCost: "redownload",
+                        fileIdentity: idFamily
+                    ),
+                    ProInternalCandidateRecord(
+                        domain: .dormantModelWeight,
+                        displayName: "no-id.bin",
+                        displayLocation: "~/Library/Caches/tier1/no-id.bin",
+                        targetPath: missingIdentityFile.path,
+                        estimatedBytes: 8_192,
+                        rebuildCost: "redownload",
+                        fileIdentity: nil
+                    ),
+                    ProInternalCandidateRecord(
+                        domain: .dormantModelWeight,
+                        displayName: "reject-me.bin",
+                        displayLocation: "~/Library/Caches/tier1/reject-me.bin",
+                        targetPath: rejectItemFile.path,
+                        modelFamilyKey: "llama-protect",
+                        estimatedBytes: 8_192,
+                        rebuildCost: "redownload",
+                        fileIdentity: idReject
+                    )
+                ]
+            },
+            openFilesProvider: { openBox.paths },
+            trashExecutor: trashExec
+        )
+
+        let disc = await engine.handle(ProAutopilotIPCRequest(method: "cleannest.pro_discover_candidates"))
+        let snapID = try XCTUnwrap(disc.payload?.objectValue?["snapshot_id"]?.stringValue)
+        let cands = try XCTUnwrap(disc.payload?.objectValue?["candidates"]?.arrayValue)
+        func token(for name: String) throws -> String {
+            try XCTUnwrap(cands.first { $0.objectValue?["display_name"] == .string(name) }?.objectValue?["candidate_token"]?.stringValue)
+        }
+        let tokLocked = try token(for: "locked-now.bin")
+        let tokFamily = try token(for: "qwen.bin")
+        let tokNoID = try token(for: "no-id.bin")
+        let tokReject = try token(for: "reject-me.bin")
+
+        let submit = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_submit_plan",
+            arguments: [
+                "snapshot_id": .string(snapID),
+                "goal_summary": .string("Verify Tier 1 approval gates"),
+                "actions": .array([
+                    .object(["candidate_token": .string(tokLocked), "execution_mode": .string("now"), "rationale": .string("Locked now item must skip at approval")]),
+                    .object(["candidate_token": .string(tokFamily), "execution_mode": .string("now"), "rationale": .string("Family shield added before approval")]),
+                    .object(["candidate_token": .string(tokNoID), "execution_mode": .string("now"), "rationale": .string("Missing file identity must fail closed")]),
+                    .object(["candidate_token": .string(tokReject), "execution_mode": .string("now"), "rationale": .string("User will protect and remove from plan")])
+                ])
+            ]
+        ))
+        let submitOutcomes = try XCTUnwrap(submit.payload?.objectValue?["outcomes"]?.arrayValue)
+        // Missing fileIdentity MUST fail closed right at submit Gate 4.
+        let noIDOutcome = try XCTUnwrap(submitOutcomes.first { $0.objectValue?["candidate_token"] == .string(tokNoID) }?.objectValue)
+        XCTAssertEqual(noIDOutcome["status"], .string("rejected_stale_identity"))
+
+        let planID = try XCTUnwrap(submit.payload?.objectValue?["plan_id"]?.stringValue)
+        let pendingPlan = try XCTUnwrap(planStore.plan(id: planID))
+        let rejectItem = try XCTUnwrap(pendingPlan.items.first { $0.candidateToken == tokReject })
+
+        // rejectAndProtectItem MUST remove item from plan.items and write shield to ledger.
+        let updatedLedger = try engine.rejectAndProtectItem(planID: planID, itemID: rejectItem.id)
+        XCTAssertTrue(updatedLedger.isModelFamilyProtected("llama-protect"))
+        XCTAssertTrue(updatedLedger.isPathProtected(rejectItemFile.path))
+        let afterRejectPlan = try XCTUnwrap(planStore.plan(id: planID))
+        XCTAssertFalse(afterRejectPlan.items.contains { $0.id == rejectItem.id })
+        XCTAssertEqual(afterRejectPlan.status, .pendingUserConfirmation)
+
+        // Add model family shield AFTER submit and BEFORE approvePlan.
+        _ = try prefStore.mutateGUI { $0.addModelFamilyShield("qwen-32b") }
+
+        // Inject a synthetic item missing expectedInode into the stored pending plan to prove approvePlan Gate 4 rejects nil identity.
+        var tamperedPlan = afterRejectPlan
+        tamperedPlan.items.append(PendingAgentOptimizationItem(
+            candidateToken: "cand_dormant_model_weight_aaaaaaaaaaaaaaaaaaaaaaaa",
+            domain: .dormantModelWeight,
+            consequence: .moveToTrash,
+            displayName: "missing-identity-approved.bin",
+            displayLocation: "~/Library/Caches/tier1/no-id.bin",
+            targetPath: missingIdentityFile.path,
+            estimatedBytes: 8_192,
+            executionMode: .now,
+            rationale: "Synthetic item without identity",
+            expectedDeviceID: nil,
+            expectedInode: nil,
+            expectedMtimeSeconds: nil,
+            expectedMtimeNanoseconds: nil
+        ))
+        planStore.upsert(tamperedPlan)
+
+        let approved = try await engine.approvePlan(planID: planID)
+        XCTAssertEqual(approved.status, .approved)
+        XCTAssertEqual(approved.executedOutcomes.first { $0.candidateToken == tokLocked }?.status, .skippedLocked)
+        XCTAssertEqual(approved.executedOutcomes.first { $0.candidateToken == tokFamily }?.status, .rejectedProtected)
+        XCTAssertEqual(
+            approved.executedOutcomes.first { $0.candidateToken == "cand_dormant_model_weight_aaaaaaaaaaaaaaaaaaaaaaaa" }?.status,
+            .rejectedStaleIdentity
+        )
+        // None of those protected / locked / missing-identity files may have been moved.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: lockedNowFile.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: familyProtectedFile.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: missingIdentityFile.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: rejectItemFile.path))
+
+        // Re-entering approvePlan on an already-approved plan MUST throw fail-closed.
+        do {
+            _ = try await engine.approvePlan(planID: planID)
+            XCTFail("approvePlan must reject non-pending terminal plan")
+        } catch {
+            // Expected terminal state rejection
+        }
+
+        // Protecting the last item in a single-item plan transitions plan status to .rejected.
+        let singlePlan = PendingAgentOptimizationPlan(
+            snapshotID: "snap_single_reject",
+            goalSummary: "Single item reject test",
+            items: [
+                PendingAgentOptimizationItem(
+                    candidateToken: "cand_dormant_model_weight_bbbbbbbbbbbbbbbbbbbbbbbb",
+                    domain: .dormantModelWeight,
+                    consequence: .moveToTrash,
+                    displayName: "only-item",
+                    displayLocation: "~/Library/Caches/tier1/only.bin",
+                    targetPath: rejectItemFile.path,
+                    estimatedBytes: 1024,
+                    executionMode: .now,
+                    rationale: "Single item to protect"
+                )
+            ]
+        )
+        planStore.upsert(singlePlan)
+        _ = try engine.rejectAndProtectItem(planID: singlePlan.id, itemID: singlePlan.items[0].id)
+        let closedPlan = try XCTUnwrap(planStore.plan(id: singlePlan.id))
+        XCTAssertTrue(closedPlan.items.isEmpty)
+        XCTAssertEqual(closedPlan.status, .rejected)
+    }
+
+    // MARK: - R1 Audit [P1-3]: Real-Domain TrashService + Git Dirty Preflight + Undo Restore (Zero Mock TrashExecutor)
+
+    func testRealDomainTrashAndUndoIntegrationWithoutMockedTrashExecutor() async throws {
+        let tmpHome = try makeTempDir(prefix: "cn-real-home")
+        let tmpTrash = tmpHome.appendingPathComponent(".Trash", isDirectory: true)
+        let tmpDarwin = tmpHome.appendingPathComponent("darwin-user-root", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpTrash, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: tmpDarwin, withIntermediateDirectories: true)
+
+        let (licenseStore, gate) = try makeProGate(in: tmpHome, activate: true)
+        let prefStore = ProPreferenceLedgerStore(storageURL: tmpHome.appendingPathComponent("prefs.json"), evolutionMemoryURL: nil)
+        _ = try prefStore.mutateGUI {
+            $0.authorizedTier0Domains = [
+                .codeSignClone,
+                .deadMLXKVCache,
+                .orphanModelBlob,
+                .packageStoreOrphan
+            ]
+        }
+
+        // 1. .codeSignClone
+        let cloneDir = tmpDarwin.appendingPathComponent("X/com.example.browser.code_sign_clone/code_sign_clone.9999", isDirectory: true)
+        let clonePayload = cloneDir.appendingPathComponent("payload.bin")
+        let cloneData = Data("code-sign-clone-bytes-01".utf8)
+        try FileManager.default.createDirectory(at: cloneDir, withIntermediateDirectories: true)
+        try cloneData.write(to: clonePayload)
+        let cloneID = try CleanupExecutionIdentity.capture(at: cloneDir, allowSymbolicLink: false)
+
+        // 2. .deadMLXKVCache
+        let kvDir = tmpHome.appendingPathComponent(".mlx-serve/kv-cache/deadbeef01234567", isDirectory: true)
+        let kvPayload = kvDir.appendingPathComponent("kv.safetensors")
+        let kvData = Data("mlx-kv-cache-bytes-02".utf8)
+        try FileManager.default.createDirectory(at: kvDir, withIntermediateDirectories: true)
+        try kvData.write(to: kvPayload)
+        let kvID = try CleanupExecutionIdentity.capture(at: kvDir, allowSymbolicLink: false)
+
+        // 3. .orphanModelBlob (Ollama partial >= 24h old + Hugging Face unreferenced blob)
+        let sha64 = String(repeating: "a", count: 64)
+        let ollamaPartial = tmpHome.appendingPathComponent(".ollama/models/blobs/sha256-\(sha64)-partial-0")
+        let ollamaData = Data("ollama-partial-bytes-03".utf8)
+        try FileManager.default.createDirectory(at: ollamaPartial.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ollamaData.write(to: ollamaPartial)
+        let oldDate = Date().addingTimeInterval(-30 * 3_600)
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: ollamaPartial.path)
+        let ollamaID = try CleanupExecutionIdentity.capture(at: ollamaPartial, allowSymbolicLink: false)
+
+        let hfBlob = tmpHome.appendingPathComponent(".cache/huggingface/hub/models--org--demo/blobs/\(sha64)")
+        let hfBlobData = Data("hf-orphan-blob-bytes-04".utf8)
+        try FileManager.default.createDirectory(at: hfBlob.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try hfBlobData.write(to: hfBlob)
+        let hfBlobID = try CleanupExecutionIdentity.capture(at: hfBlob, allowSymbolicLink: false)
+
+        // 4. .packageStoreOrphan (uv + pnpm)
+        let uvWheel = tmpHome.appendingPathComponent(".cache/uv/wheels/dead.whl")
+        let uvData = Data("uv-wheel-bytes-05".utf8)
+        try FileManager.default.createDirectory(at: uvWheel.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try uvData.write(to: uvWheel)
+        let uvID = try CleanupExecutionIdentity.capture(at: uvWheel, allowSymbolicLink: false)
+
+        // 5. .dormantModelWeight (Tier 1)
+        let dormantModelDir = tmpHome.appendingPathComponent(".cache/huggingface/hub/models--org--dormant-7b", isDirectory: true)
+        let dormantWeight = dormantModelDir.appendingPathComponent("model.safetensors")
+        let dormantData = Data("dormant-model-bytes-06".utf8)
+        try FileManager.default.createDirectory(at: dormantModelDir, withIntermediateDirectories: true)
+        try dormantData.write(to: dormantWeight)
+        let dormantID = try CleanupExecutionIdentity.capture(at: dormantModelDir, allowSymbolicLink: false)
+
+        // 6. .staleWorktree with real `git init`: Clean repo vs Dirty repo
+        let cleanRepo = tmpHome.appendingPathComponent("orca/workspaces/clean-repo", isDirectory: true)
+        let dirtyRepo = tmpHome.appendingPathComponent("orca/workspaces/dirty-repo", isDirectory: true)
+        try initRealGitRepo(at: cleanRepo, dirty: false)
+        try initRealGitRepo(at: dirtyRepo, dirty: true)
+
+        let cleanBuildDir = cleanRepo.appendingPathComponent(".build", isDirectory: true)
+        let cleanBuildObj = cleanBuildDir.appendingPathComponent("debug.o")
+        let cleanBuildData = Data("swift-build-clean-bytes-07".utf8)
+        try FileManager.default.createDirectory(at: cleanBuildDir, withIntermediateDirectories: true)
+        try cleanBuildData.write(to: cleanBuildObj)
+        let cleanBuildID = try CleanupExecutionIdentity.capture(at: cleanBuildDir, allowSymbolicLink: false)
+
+        let dirtyBuildDir = dirtyRepo.appendingPathComponent(".build", isDirectory: true)
+        try FileManager.default.createDirectory(at: dirtyBuildDir, withIntermediateDirectories: true)
+        try Data("swift-build-dirty-bytes-08".utf8).write(to: dirtyBuildDir.appendingPathComponent("dirty.o"))
+        let dirtyBuildID = try CleanupExecutionIdentity.capture(at: dirtyBuildDir, allowSymbolicLink: false)
+
+        // Verify SafePathPolicy strictly refuses trashing the whole repo source root or arbitrary home files.
+        let policy = SafePathPolicy(homeDirectory: tmpHome)
+        XCTAssertThrowsError(try policy.resolvedProAutopilotTarget(cleanRepo, domain: .staleWorktree))
+        let arbitraryFile = tmpHome.appendingPathComponent("personal-secret.txt")
+        try Data("top-secret".utf8).write(to: arbitraryFile)
+        XCTAssertThrowsError(try policy.resolvedProAutopilotTarget(arbitraryFile, domain: .regenerableCache))
+
+        // Build ProAutopilotExecutionEngine WITHOUT mocking trashExecutor or gitStatusProvider!
+        let ledgerURL = tmpHome.appendingPathComponent("real-ledger.json")
+        let engine = ProAutopilotExecutionEngine(
+            homeDirectory: tmpHome,
+            ledgerURL: ledgerURL,
+            licenseGate: gate,
+            preferenceStore: prefStore,
+            planStore: PendingAgentOptimizationPlanStore(storageURL: tmpHome.appendingPathComponent("real-plans.json")),
+            customDarwinUserRoot: tmpDarwin,
+            isolatedTrashDirectory: tmpTrash,
+            discoveryProvider: { _, _ in
+                [
+                    ProInternalCandidateRecord(domain: .codeSignClone, displayName: "clone", displayLocation: "~/clone", targetPath: cloneDir.path, estimatedBytes: 4_096, rebuildCost: "auto", fileIdentity: cloneID),
+                    ProInternalCandidateRecord(domain: .deadMLXKVCache, displayName: "kv", displayLocation: "~/.mlx-serve/kv-cache/deadbeef01234567", targetPath: kvDir.path, estimatedBytes: 4_096, rebuildCost: "auto", fileIdentity: kvID),
+                    ProInternalCandidateRecord(domain: .orphanModelBlob, displayName: "ollama-partial", displayLocation: "~/.ollama/partial", targetPath: ollamaPartial.path, estimatedBytes: 4_096, rebuildCost: "auto", fileIdentity: ollamaID),
+                    ProInternalCandidateRecord(domain: .orphanModelBlob, displayName: "hf-blob", displayLocation: "~/.cache/hf/blob", targetPath: hfBlob.path, estimatedBytes: 4_096, rebuildCost: "auto", fileIdentity: hfBlobID),
+                    ProInternalCandidateRecord(domain: .packageStoreOrphan, displayName: "uv-wheel", displayLocation: "~/.cache/uv/wheels/dead.whl", targetPath: uvWheel.path, estimatedBytes: 4_096, rebuildCost: "auto", fileIdentity: uvID),
+                    ProInternalCandidateRecord(domain: .dormantModelWeight, displayName: "dormant-7b", displayLocation: "~/.cache/huggingface/hub/models--org--dormant-7b", targetPath: dormantModelDir.path, modelFamilyKey: "dormant-7b", estimatedBytes: 8_192, rebuildCost: "redownload", fileIdentity: dormantID),
+                    ProInternalCandidateRecord(domain: .staleWorktree, displayName: "clean-repo/.build", displayLocation: "~/orca/workspaces/clean-repo/.build", targetPath: cleanBuildDir.path, estimatedBytes: 4_096, associatedProject: "clean-repo", rebuildCost: "rebuild", fileIdentity: cleanBuildID),
+                    ProInternalCandidateRecord(domain: .staleWorktree, displayName: "dirty-repo/.build", displayLocation: "~/orca/workspaces/dirty-repo/.build", targetPath: dirtyBuildDir.path, estimatedBytes: 4_096, associatedProject: "dirty-repo", rebuildCost: "rebuild", fileIdentity: dirtyBuildID)
+                ]
+            },
+            openFilesProvider: { [] }
+            // trashExecutor & gitStatusProvider deliberately nil -> real TrashService + real git status probe!
+        )
+
+        let disc = await engine.handle(ProAutopilotIPCRequest(method: "cleannest.pro_discover_candidates"))
+        let snapID = try XCTUnwrap(disc.payload?.objectValue?["snapshot_id"]?.stringValue)
+        let cands = try XCTUnwrap(disc.payload?.objectValue?["candidates"]?.arrayValue)
+        func tok(_ name: String) throws -> String {
+            try XCTUnwrap(cands.first { $0.objectValue?["display_name"] == .string(name) }?.objectValue?["candidate_token"]?.stringValue)
+        }
+
+        let allNames = ["clone", "kv", "ollama-partial", "hf-blob", "uv-wheel", "dormant-7b", "clean-repo/.build", "dirty-repo/.build"]
+        let actions: [JSONValue] = try allNames.map { name in
+            .object([
+                "candidate_token": .string(try tok(name)),
+                "execution_mode": .string("now"),
+                "rationale": .string("End-to-end real domain verification for \(name)")
+            ])
+        }
+
+        let submit = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_submit_plan",
+            arguments: [
+                "snapshot_id": .string(snapID),
+                "goal_summary": .string("Real domain trash and restore integration"),
+                "actions": .array(actions)
+            ]
+        ))
+        XCTAssertTrue(submit.ok)
+        let txID = try XCTUnwrap(submit.payload?.objectValue?["transaction_id"]?.stringValue)
+        let planID = try XCTUnwrap(submit.payload?.objectValue?["plan_id"]?.stringValue)
+        let submitOutcomes = try XCTUnwrap(submit.payload?.objectValue?["outcomes"]?.arrayValue)
+
+        // All 5 Tier 0 items must have been genuinely moved into tmpTrash by real TrashService.
+        for tier0Name in ["clone", "kv", "ollama-partial", "hf-blob", "uv-wheel"] {
+            let t = try tok(tier0Name)
+            let status = submitOutcomes.first { $0.objectValue?["candidate_token"] == .string(t) }?.objectValue?["status"]
+            XCTAssertEqual(status, .string("executed_now"), "Expected real TrashService success for \(tier0Name)")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cloneDir.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: kvDir.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ollamaPartial.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: hfBlob.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: uvWheel.path))
+
+        // Dirty Git repo worktree MUST be blocked fail-closed by live Git preflight!
+        let dirtyTok = try tok("dirty-repo/.build")
+        let dirtyOutcome = try XCTUnwrap(submitOutcomes.first { $0.objectValue?["candidate_token"] == .string(dirtyTok) }?.objectValue)
+        XCTAssertEqual(dirtyOutcome["status"], .string("rejected_protected"))
+        XCTAssertTrue(dirtyOutcome["detail"]?.stringValue?.contains("git_worktree_dirty") == true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dirtyBuildDir.path))
+
+        // Approve Tier 1 items (dormantModelWeight + clean staleWorktree .build).
+        let approved = try await engine.approvePlan(planID: planID)
+        XCTAssertEqual(approved.status, .approved)
+        XCTAssertEqual(approved.executedOutcomes.first { $0.displayName == "dormant-7b" }?.status, .executedNow)
+        XCTAssertEqual(approved.executedOutcomes.first { $0.displayName == "clean-repo/.build" }?.status, .executedNow)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dormantModelDir.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cleanBuildDir.path))
+
+        // Revoke CN1 license and invoke pro_undo_transaction -> MUST restore all 7 items across both Tier 0 and Tier 1 in one call!
+        try licenseStore.remove()
+        let undoRes = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_undo_transaction",
+            arguments: ["transaction_id": .string(txID)]
+        ))
+        XCTAssertTrue(undoRes.ok)
+        XCTAssertEqual(undoRes.payload?.objectValue?["license_exempt"], .bool(true))
+        XCTAssertEqual(undoRes.payload?.objectValue?["restored_count"], .number(7))
+        XCTAssertEqual(undoRes.payload?.objectValue?["failed_count"], .number(0))
+
+        // Verify 100% identity (st_dev, st_ino) and byte-for-byte content match after restore!
+        XCTAssertEqual(try CleanupExecutionIdentity.capture(at: cloneDir, allowSymbolicLink: false), cloneID)
+        XCTAssertEqual(try Data(contentsOf: clonePayload), cloneData)
+        XCTAssertEqual(try CleanupExecutionIdentity.capture(at: kvDir, allowSymbolicLink: false), kvID)
+        XCTAssertEqual(try Data(contentsOf: kvPayload), kvData)
+        XCTAssertEqual(try CleanupExecutionIdentity.capture(at: ollamaPartial, allowSymbolicLink: false), ollamaID)
+        XCTAssertEqual(try Data(contentsOf: ollamaPartial), ollamaData)
+        XCTAssertEqual(try CleanupExecutionIdentity.capture(at: hfBlob, allowSymbolicLink: false), hfBlobID)
+        XCTAssertEqual(try Data(contentsOf: hfBlob), hfBlobData)
+        XCTAssertEqual(try CleanupExecutionIdentity.capture(at: uvWheel, allowSymbolicLink: false), uvID)
+        XCTAssertEqual(try Data(contentsOf: uvWheel), uvData)
+        XCTAssertEqual(try CleanupExecutionIdentity.capture(at: dormantModelDir, allowSymbolicLink: false), dormantID)
+        XCTAssertEqual(try Data(contentsOf: dormantWeight), dormantData)
+        XCTAssertEqual(try CleanupExecutionIdentity.capture(at: cleanBuildDir, allowSymbolicLink: false), cleanBuildID)
+        XCTAssertEqual(try Data(contentsOf: cleanBuildObj), cleanBuildData)
+    }
+
+    // MARK: - R1 Audit [P1-4]: ProPreferenceLedger Symlink & /private Alias Bypass Resistance
+
+    func testPreferenceLedgerShieldBlocksSymlinkAndPrivateAliasBypass() throws {
+        let root = try makeTempDir(prefix: "cn-p1-4")
+        let realDir = root.appendingPathComponent("real-models", isDirectory: true)
+        let linkDir = root.appendingPathComponent("link-models", isDirectory: true)
+        try FileManager.default.createDirectory(at: realDir, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: linkDir, withDestinationURL: realDir)
+
+        let childFile = realDir.appendingPathComponent("weights.gguf")
+        try Data("weights".utf8).write(to: childFile)
+        let childViaLink = linkDir.appendingPathComponent("weights.gguf")
+
+        // Shield registered via symlink MUST protect real path and /var <-> /private/var variants.
+        var ledgerViaLink = ProPreferenceLedger()
+        ledgerViaLink.addPathShield(linkDir.path)
+        XCTAssertTrue(ledgerViaLink.isPathProtected(realDir.path))
+        XCTAssertTrue(ledgerViaLink.isPathProtected(childFile.path))
+        XCTAssertTrue(ledgerViaLink.isPathProtected(childViaLink.path))
+
+        // Shield registered via real path MUST protect symlink access and deleted leaf fallback.
+        var ledgerViaReal = ProPreferenceLedger()
+        ledgerViaReal.addPathShield(realDir.path)
+        XCTAssertTrue(ledgerViaReal.isPathProtected(linkDir.path))
+        XCTAssertTrue(ledgerViaReal.isPathProtected(childViaLink.path))
+        XCTAssertTrue(ledgerViaReal.isPathProtected(linkDir.appendingPathComponent("deleted/nested/file.bin").path))
+
+        // /var/... vs /private/var/... alias normalization.
+        var aliasLedger = ProPreferenceLedger()
+        aliasLedger.addPathShield("/var/folders/xx/test-shield")
+        XCTAssertTrue(aliasLedger.isPathProtected("/private/var/folders/xx/test-shield/sub/file.bin"))
+        XCTAssertTrue(aliasLedger.isPathProtected("/var/folders/xx/test-shield/sub/file.bin"))
+
+        var tmpAliasLedger = ProPreferenceLedger()
+        tmpAliasLedger.addPathShield("/private/tmp/shield-root")
+        XCTAssertTrue(tmpAliasLedger.isPathProtected("/tmp/shield-root/item"))
+    }
+
+    // MARK: - R1 Audit [P2-1]: Broker Schema Guard, Ancestor Symlink Check & Concurrency Ceiling
+
+    func testBrokerDefenseInDepthSchemaGuardSymlinkAncestorRejectionAndConcurrencyCap() async throws {
+        let root = try makeTempDir(prefix: "cn-p2-1")
+        let (_, gate) = try makeProGate(in: root, activate: true)
+        let engine = ProAutopilotExecutionEngine(
+            homeDirectory: root,
+            ledgerURL: root.appendingPathComponent("ledger.json"),
+            licenseGate: gate,
+            preferenceStore: ProPreferenceLedgerStore(storageURL: root.appendingPathComponent("prefs.json"), evolutionMemoryURL: nil),
+            planStore: PendingAgentOptimizationPlanStore(storageURL: root.appendingPathComponent("plans.json")),
+            discoveryProvider: { _, _ in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                return []
+            }
+        )
+
+        // Direct call to engine.handle bypassing MCPServer MUST reject unknown/extra schema fields.
+        let directBad = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_discover_candidates",
+            arguments: ["path": .string("/etc/passwd")]
+        ))
+        XCTAssertFalse(directBad.ok)
+        XCTAssertEqual(directBad.errorCode, "invalid_arguments")
+
+        // Ancestor symlink in parent chain MUST cause ProAutopilotIPCBrokerServer.start() to fail closed.
+        let realParent = root.appendingPathComponent("real-dir", isDirectory: true)
+        let symlinkAncestor = root.appendingPathComponent("sym-ancestor", isDirectory: true)
+        try FileManager.default.createDirectory(at: realParent, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: symlinkAncestor, withDestinationURL: realParent)
+        let evilSocket = symlinkAncestor.appendingPathComponent("nested/ipc/autopilot.sock")
+        let symlinkServer = ProAutopilotIPCBrokerServer(
+            socketURL: evilSocket,
+            homeDirectory: root,
+            engine: engine,
+            peerValidator: StubPeerValidator(result: .trusted)
+        )
+        XCTAssertThrowsError(try symlinkServer.start()) { error in
+            guard case ProIPCBrokerServerError.symlinkDirectoryRejected = error else {
+                return XCTFail("Expected symlinkDirectoryRejected, got \(error)")
+            }
+        }
+
+        // Concurrency ceiling (maxConcurrentConnections = 1) rejects excess simultaneous trusted clients.
+        let capSocket = root.appendingPathComponent("cap/autopilot.sock")
+        let capServer = ProAutopilotIPCBrokerServer(
+            socketURL: capSocket,
+            homeDirectory: root,
+            engine: engine,
+            peerValidator: StubPeerValidator(result: .trusted),
+            maxConcurrentConnections: 1
+        )
+        try capServer.start()
+        defer { capServer.stop() }
+
+        let client = UnixSocketProAutopilotBrokerClient(
+            socketURL: capSocket,
+            wakeTimeoutSeconds: 0.2,
+            silentWakeHandler: { false }
+        )
+        let results = await withTaskGroup(of: Bool.self) { group -> [Bool] in
+            for _ in 0..<4 {
+                group.addTask {
+                    (try? await client.send(ProAutopilotIPCRequest(method: "cleannest.pro_discover_candidates")).ok) == true
+                }
+            }
+            var out: [Bool] = []
+            for await r in group { out.append(r) }
+            return out
+        }
+        XCTAssertTrue(results.contains(true))
+        XCTAssertGreaterThanOrEqual(capServer.totalRejectedForCapacityCount, 1)
+    }
+
+    // MARK: - R1 Audit [P2-2]: DeferredQueue Clears Cross-Restart Stale blockingPID on start()
+
+    func testDeferredQueueStartClearsStaleCrossRestartBlockingPID() async throws {
+        let root = try makeTempDir(prefix: "cn-p2-2")
+        let (_, trashExec) = try makeFakeTrash(home: root)
+        let target = root.appendingPathComponent("Library/Caches/restart/stale.bin")
+        let identity = try writeTargetFile(target, size: 4_096)
+        let queueURL = root.appendingPathComponent("dq-restart.json")
+        let ledgerURL = root.appendingPathComponent("dq-restart-ledger.json")
+
+        // Persist an item whose historical blockingPID collides with a currently-alive unrelated PID (getpid()).
+        let seeded = DeferredCleanupQueueItem(
+            transactionID: "tx_restart_pid",
+            domain: .regenerableCache,
+            path: target.path,
+            displayName: "stale.bin",
+            allocatedBytes: 4_096,
+            expectedDeviceID: identity.deviceID,
+            expectedInode: identity.fileID,
+            expectedMtimeSeconds: identity.modificationSeconds,
+            expectedMtimeNanoseconds: identity.modificationNanoseconds,
+            blockingProcessName: "OldApp",
+            blockingPID: getpid(),
+            blockingBundleIdentifier: "com.example.OldApp"
+        )
+        let snap = DeferredCleanupQueueSnapshot(items: [seeded])
+        let enc = JSONEncoder()
+        enc.dateEncodingStrategy = .iso8601
+        try ProSecureFileIO.atomicWrite0600(data: try enc.encode(snap), to: queueURL)
+
+        let openBox = OptionalOpenPathsBox([target.path])
+        let service = DeferredCleanupQueueService(
+            queueURL: queueURL,
+            ledgerURL: ledgerURL,
+            homeDirectory: root,
+            settleDelaySeconds: 0.01,
+            openFilesProvider: { openBox.paths },
+            trashExecutor: trashExec
+        )
+        service.start()
+        defer { service.stop() }
+
+        // Stale cross-restart PID MUST have been stripped to nil immediately on start().
+        XCTAssertNil(service.allItems().first?.blockingPID)
+
+        // Once lsof clears, even a trigger from an unrelated bundle/PID must NOT stall on old PID.
+        openBox.set([])
+        let processed = await service.triggerExitCheck(forExitedPID: 999_999, exitedBundleIdentifier: "com.example.Unrelated")
+        XCTAssertEqual(processed.first?.status, .completed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+    }
+
+    // MARK: - R1 Audit [P2-3]: Default Discovery Covers All Newly Wired Pro Domains
+
+    func testDefaultDiscoverCandidatesCoversAllNewlyWiredDomains() async throws {
+        let root = try makeTempDir(prefix: "cn-p2-3")
+        let (_, gate) = try makeProGate(in: root, activate: true)
+        let oldDate = Date().addingTimeInterval(-20 * 86_400)
+
+        // 1. orphanModelBlob (Ollama partial)
+        let sha = String(repeating: "b", count: 64)
+        let ollamaPartial = root.appendingPathComponent(".ollama/models/blobs/sha256-\(sha)-partial-0")
+        try FileManager.default.createDirectory(at: ollamaPartial.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x11, count: 8_192).write(to: ollamaPartial)
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: ollamaPartial.path)
+
+        // 2. packageStoreOrphan (uv unlinked wheel)
+        let uvFile = root.appendingPathComponent(".cache/uv/wheels/orphan.whl")
+        try FileManager.default.createDirectory(at: uvFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x22, count: 8_192).write(to: uvFile)
+
+        // 3. coldAgentSession (.codex/sessions + orca/agy-sessions older than 14 days)
+        let codexSession = root.appendingPathComponent(".codex/sessions/2026-01-01.jsonl")
+        try FileManager.default.createDirectory(at: codexSession.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x33, count: 8_192).write(to: codexSession)
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: codexSession.path)
+
+        // 4. containerVirtualDisk (.orbstack/data/disk.img)
+        let orbDisk = root.appendingPathComponent(".orbstack/data/disk.img")
+        try FileManager.default.createDirectory(at: orbDisk.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x44, count: 16_384).write(to: orbDisk)
+
+        // 5. staleWorktree (idle clean git worktree with ignored .build directory)
+        let wtRepo = root.appendingPathComponent("orca/workspaces/idle-wt", isDirectory: true)
+        try initRealGitRepo(at: wtRepo, dirty: false)
+        let wtBuild = wtRepo.appendingPathComponent(".build", isDirectory: true)
+        try FileManager.default.createDirectory(at: wtBuild, withIntermediateDirectories: true)
+        let wtObj = wtBuild.appendingPathComponent("artifact.o")
+        try Data(repeating: 0x55, count: 8_192).write(to: wtObj)
+        // Backdate git metadata, repo root, and build artifact past 6h idle interval.
+        try backdateTree(at: wtRepo, to: oldDate)
+
+        let engine = ProAutopilotExecutionEngine(
+            homeDirectory: root,
+            ledgerURL: root.appendingPathComponent("ledger.json"),
+            licenseGate: gate,
+            preferenceStore: ProPreferenceLedgerStore(storageURL: root.appendingPathComponent("prefs.json"), evolutionMemoryURL: nil),
+            planStore: PendingAgentOptimizationPlanStore(storageURL: root.appendingPathComponent("plans.json")),
+            openFilesProvider: { [] }
+        )
+
+        let resp = await engine.handle(ProAutopilotIPCRequest(
+            method: "cleannest.pro_discover_candidates",
+            arguments: [
+                "domains": .array([
+                    .string("orphan_model_blob"),
+                    .string("package_store_orphan"),
+                    .string("cold_agent_session"),
+                    .string("container_virtual_disk"),
+                    .string("stale_worktree")
+                ])
+            ]
+        ))
+        XCTAssertTrue(resp.ok)
+        let cands = try XCTUnwrap(resp.payload?.objectValue?["candidates"]?.arrayValue)
+        let discoveredDomains = Set(cands.compactMap { $0.objectValue?["domain"]?.stringValue })
+        XCTAssertTrue(discoveredDomains.contains("orphan_model_blob"))
+        XCTAssertTrue(discoveredDomains.contains("package_store_orphan"))
+        XCTAssertTrue(discoveredDomains.contains("cold_agent_session"))
+        XCTAssertTrue(discoveredDomains.contains("container_virtual_disk"))
+        XCTAssertTrue(discoveredDomains.contains("stale_worktree"))
+    }
+
+    // MARK: - R1 Audit [P2-4]: HiddenSpaceTrapScanner Fails Closed When lsof Fails
+
+    func testHiddenSpaceTrapScannerFailsClosedWhenOpenFileProbeFails() throws {
+        let root = try makeTempDir(prefix: "cn-p2-4")
+        let darwinRoot = root.appendingPathComponent("darwin-root", isDirectory: true)
+        let cloneDir = darwinRoot.appendingPathComponent("X/com.example.tool.code_sign_clone/code_sign_clone.777", isDirectory: true)
+        try FileManager.default.createDirectory(at: cloneDir, withIntermediateDirectories: true)
+        let payload = cloneDir.appendingPathComponent("bin.dat")
+        try Data(repeating: 0xEE, count: 65_536).write(to: payload)
+        let oldDate = Date().addingTimeInterval(-24 * 3_600)
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: payload.path)
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: cloneDir.path)
+
+        let scanner = HiddenSpaceTrapScanner(
+            configuration: HiddenSpaceTrapScanner.Configuration(
+                homeDirectory: root,
+                customDarwinUserRoot: darwinRoot,
+                minimumCloneAgeSeconds: 3_600,
+                minimumCloneGroupBytes: 1_024
+            )
+        )
+        let snapshot = scanner.scan(
+            runningBundleIdentifiers: [],
+            openFilePaths: nil,
+            openFileRecords: nil,
+            openFileProbeFailed: true
+        )
+        let group = try XCTUnwrap(snapshot.codeSignCloneGroups.first)
+        XCTAssertTrue(group.staleClonePaths.isEmpty, "Failed lsof probe must never classify clones as stale")
+        XCTAssertEqual(group.reclaimableBytes, 0)
+        XCTAssertEqual(group.activeLockedClones.count, 1)
+        XCTAssertEqual(group.activeLockedClones.first?.processName, "lsof_probe_unavailable")
+    }
+
+    // MARK: - R1 Audit [P2-5]: cleannest.server_status & instructions Reflect 22 Tools in Pro Mode
+
+    func testProEnabledMCPServerStatusAndInstructionsReflect22Tools() async throws {
+        let root = try makeTempDir(prefix: "cn-p2-5")
+        let (_, gate) = try makeProGate(in: root, activate: true)
+        let engine = ProAutopilotExecutionEngine(
+            homeDirectory: root,
+            ledgerURL: root.appendingPathComponent("ledger.json"),
+            licenseGate: gate,
+            preferenceStore: ProPreferenceLedgerStore(storageURL: root.appendingPathComponent("prefs.json"), evolutionMemoryURL: nil),
+            planStore: PendingAgentOptimizationPlanStore(storageURL: root.appendingPathComponent("plans.json")),
+            discoveryProvider: { _, _ in [] }
+        )
+
+        // 1. Pro-bridged server -> 22 tools (17 read-only + 5 tokenized Pro)
+        let proServer = ReadOnlyMCPServer(
+            homeDirectory: root,
+            proBrokerClient: InProcessBrokerClient(engine: engine)
+        )
+        let proDiscoverRaw = await proServer.response(to: Data(
+            #"{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{}}"#.utf8
+        ))
+        let proDiscoverData = try XCTUnwrap(proDiscoverRaw)
+        let proDiscover = try JSONDecoder().decode(JSONValue.self, from: proDiscoverData)
+        let proInstructions = try XCTUnwrap(proDiscover.objectValue?["result"]?.objectValue?["instructions"]?.stringValue)
+        XCTAssertTrue(proInstructions.contains("22"))
+        XCTAssertTrue(proInstructions.contains("cleannest.pro_discover_candidates"))
+        XCTAssertTrue(proInstructions.contains("cleannest.pro_undo_transaction"))
+
+        let proStatusRaw = await proServer.response(to: Data(
+            #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"cleannest.server_status","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}"#.utf8
+        ))
+        let proStatusData = try XCTUnwrap(proStatusRaw)
+        let proStatus = try JSONDecoder().decode(JSONValue.self, from: proStatusData)
+        let proContent = try XCTUnwrap(proStatus.objectValue?["result"]?.objectValue?["structuredContent"]?.objectValue)
+        XCTAssertEqual(proContent["read_only"], .bool(false))
+        XCTAssertEqual(proContent["tool_count"], .number(22))
+        XCTAssertEqual(proContent["read_only_tool_count"], .number(17))
+        XCTAssertEqual(proContent["pro_tokenized_tool_count"], .number(5))
+        XCTAssertEqual(proContent["tokenized_pro_bridge_enabled"], .bool(true))
+
+        // 2. Pure read-only server (no broker) -> backward-compatible 17 tools
+        let roServer = ReadOnlyMCPServer(homeDirectory: root)
+        let roStatusRaw = await roServer.response(to: Data(
+            #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cleannest.server_status","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}"#.utf8
+        ))
+        let roStatusData = try XCTUnwrap(roStatusRaw)
+        let roStatus = try JSONDecoder().decode(JSONValue.self, from: roStatusData)
+        let roContent = try XCTUnwrap(roStatus.objectValue?["result"]?.objectValue?["structuredContent"]?.objectValue)
+        XCTAssertEqual(roContent["read_only"], .bool(true))
+        XCTAssertEqual(roContent["tool_count"], .number(17))
+        XCTAssertEqual(roContent["read_only_tool_count"], .number(17))
+        XCTAssertEqual(roContent["pro_tokenized_tool_count"], .number(0))
+        XCTAssertEqual(roContent["tokenized_pro_bridge_enabled"], .bool(false))
+    }
+
+    // MARK: - Git Repo & Backdate Helpers for Real-Domain Integration Tests
+
+    private func initRealGitRepo(at repoURL: URL, dirty: Bool) throws {
+        try FileManager.default.createDirectory(at: repoURL, withIntermediateDirectories: true)
+        try Data("// swift-tools-version: 5.9\n".utf8).write(to: repoURL.appendingPathComponent("Package.swift"))
+        try Data(".build/\n".utf8).write(to: repoURL.appendingPathComponent(".gitignore"))
+
+        func runGit(_ args: [String]) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            process.arguments = ["-C", repoURL.path] + args
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            XCTAssertEqual(process.terminationStatus, 0, "git \(args.joined(separator: " ")) failed")
+        }
+
+        try runGit(["init", "-q"])
+        try runGit(["config", "user.email", "test@example.com"])
+        try runGit(["config", "user.name", "Test User"])
+        try runGit(["add", "Package.swift", ".gitignore"])
+        try runGit(["commit", "-q", "-m", "initial"])
+
+        if dirty {
+            try Data("let uncommitted = true\n".utf8).write(to: repoURL.appendingPathComponent("Uncommitted.swift"))
+        }
+    }
+
+    private func backdateTree(at root: URL, to date: Date) throws {
+        let fm = FileManager.default
+        if let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) {
+            var allURLs: [URL] = []
+            while let url = enumerator.nextObject() as? URL {
+                allURLs.append(url)
+            }
+            for url in allURLs.reversed() {
+                try? fm.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+            }
+        }
+        try? fm.setAttributes([.modificationDate: date], ofItemAtPath: root.path)
+    }
+}
+
+private final class OptionalOpenPathsBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: [String]?
+    init(_ initial: [String]?) { value = initial }
+    var paths: [String]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+    func set(_ next: [String]?) {
+        lock.lock()
+        defer { lock.unlock() }
+        value = next
+    }
 }
 
 private struct StubPeerValidator: ProIPCPeerTrustValidating {
