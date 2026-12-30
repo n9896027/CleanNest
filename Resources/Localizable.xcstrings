@@ -19002,7 +19002,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Xcode 模擬器執行階段"
+            "value": "Xcode 模擬器執行環境"
           }
         }
       }
@@ -125745,7 +125745,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove Symlink"
+            "value": "Unlink"
           }
         },
         "zh-Hans": {
@@ -157289,6 +157289,3262 @@
           "stringUnit": {
             "state": "translated",
             "value": "記憶體壓力曾升至警告 · Swap 4.8 GB"
+          }
+        }
+      }
+    },
+    "%d 份 AI 优化方案待审批 · %@（约 %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d AI optimization plans awaiting approval · %@ (~%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 份 AI 优化方案待审批 · %@（约 %@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 份 AI 最佳化方案待審批 · %@（約 %@）"
+          }
+        }
+      }
+    },
+    "AI 优化方案待审批：%@（%d 项 · 约 %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI optimization plan awaiting approval: %@ (%d items · ~%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 优化方案待审批：%@（%d 项 · 约 %@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 最佳化方案待審批：%@（%d 項 · 約 %@）"
+          }
+        }
+      }
+    },
+    "查看并审批": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review & Approve"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看并审批"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視並審批"
+          }
+        }
+      }
+    },
+    "协同台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control Plane"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "协同台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "協同台"
+          }
+        }
+      }
+    },
+    "AI 优化方案审批": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Optimization Plan Approval"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 优化方案审批"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 最佳化方案審批"
+          }
+        }
+      }
+    },
+    "Tier 1 人工把关": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tier 1 Human Review"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tier 1 人工把关"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tier 1 人工把關"
+          }
+        }
+      }
+    },
+    "共 %d 项候选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %d 项候选"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %d 項候選"
+          }
+        }
+      }
+    },
+    "方案 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案 %@"
+          }
+        }
+      }
+    },
+    "快照 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snapshot %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快照 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快照 %@"
+          }
+        }
+      }
+    },
+    "执行前将实时复检文件 inode 与活跃占用锁，确保零误删。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live file inode and open-handle lock checks run before execution to prevent accidental removal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行前将实时复检文件 inode 与活跃占用锁，确保零误删。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行前將即時複檢檔案 inode 與活躍佔用鎖，確保零誤刪。"
+          }
+        }
+      }
+    },
+    "单一恢复承诺隔离提示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Single Recovery Commitment Separation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单一恢复承诺隔离提示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "單一復原承諾隔離提示"
+          }
+        }
+      }
+    },
+    "本方案同时包含「废纸篓可原位还原项」与「不可自动还原项」，已为您清晰分区标注；可先取消勾选其中一类分步确认。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This plan mixes Trash-restorable items and non-restorable items. They are separated below so you can uncheck one group and approve in steps."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本方案同时包含「废纸篓可原位还原项」与「不可自动还原项」，已为您清晰分区标注；可先取消勾选其中一类分步确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本方案同時包含「垃圾桶可原位還原項」與「不可自動還原項」，已為您清晰分區標註；可先取消勾選其中一類分步確認。"
+          }
+        }
+      }
+    },
+    "仅选废纸篓可还原项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Trash-Restorable Only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅选废纸篓可还原项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅選垃圾桶可還原項"
+          }
+        }
+      }
+    },
+    "可原位还原项（移入废纸篓）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restorable Items (Move to Trash)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可原位还原项（移入废纸篓）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可原位還原項（移入垃圾桶）"
+          }
+        }
+      }
+    },
+    "执行后移入系统废纸篓并写入事务账本，可随时一键原位恢复（永久免许可证锁）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved to macOS Trash and recorded in the transaction ledger for one-click in-place restore (always free of license locks)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行后移入系统废纸篓并写入事务账本，可随时一键原位恢复（永久免许可证锁）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行後移入系統垃圾桶並寫入交易帳本，可隨時一鍵原位還原（永久免授權鎖）。"
+          }
+        }
+      }
+    },
+    "不可自动还原项（需重下或中断会话）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non-Restorable Items (Re-download or Session Interruption)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可自动还原项（需重下或中断会话）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可自動還原項（需重下或中斷工作階段）"
+          }
+        }
+      }
+    },
+    "此类操作不会进入废纸篓，请单独核对影响范围；若暂不执行，可取消勾选或点击「保留并永久记住」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These items do not go to Trash. Review impact carefully, or uncheck / choose Keep & Remember Forever."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此类操作不会进入废纸篓，请单独核对影响范围；若暂不执行，可取消勾选或点击「保留并永久记住」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此類操作不會進入垃圾桶，請單獨核對影響範圍；若暫不執行，可取消勾選或點擊「保留並永久記住」。"
+          }
+        }
+      }
+    },
+    "拒绝方案": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reject Plan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拒绝方案"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拒絕方案"
+          }
+        }
+      }
+    },
+    "一键批准所选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve Selected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键批准所选"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一鍵核准所選"
+          }
+        }
+      }
+    },
+    "一键批准所选（%d 项 · %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve Selected (%d items · %@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键批准所选（%d 项 · %@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一鍵核准所選（%d 項 · %@）"
+          }
+        }
+      }
+    },
+    "一键批准所选（%d 项）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve Selected (%d items)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键批准所选（%d 项）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一鍵核准所選（%d 項）"
+          }
+        }
+      }
+    },
+    "废纸篓可原位还原": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trash · Restorable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "废纸篓可原位还原"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "垃圾桶可原位還原"
+          }
+        }
+      }
+    },
+    "恢复点可还原": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery Point"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复点可还原"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原點可還原"
+          }
+        }
+      }
+    },
+    "不可逆 · 需重新下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Irreversible · Re-download"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可逆 · 需重新下载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可逆 · 需重新下載"
+          }
+        }
+      }
+    },
+    "不可逆外部命令": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Irreversible External Command"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可逆外部命令"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可逆外部命令"
+          }
+        }
+      }
+    },
+    "将中断当前会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrupts Active Session"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将中断当前会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將中斷目前工作階段"
+          }
+        }
+      }
+    },
+    "本地配置变更": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Config Change"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地配置变更"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機設定變更"
+          }
+        }
+      }
+    },
+    "检测到占用锁（%@）· 批准后将挂入退出后自动清理队列": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active lock detected (%@) · Will queue for automatic cleanup after exit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到占用锁（%@）· 批准后将挂入退出后自动清理队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到佔用鎖（%@）· 核准後將掛入退出後自動清理佇列"
+          }
+        }
+      }
+    },
+    "检测到占用锁（%@）· 若执行时仍占用将安全跳过": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active lock detected (%@) · Safely skipped if still locked at execution"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到占用锁（%@）· 若执行时仍占用将安全跳过"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到佔用鎖（%@）· 若執行時仍佔用將安全略過"
+          }
+        }
+      }
+    },
+    "已标记为进程退出后自动清理模式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marked for automatic cleanup after process exit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已标记为进程退出后自动清理模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已標記為處理程序退出後自動清理模式"
+          }
+        }
+      }
+    },
+    "纳入本次执行：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include in this run: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纳入本次执行：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "納入本次執行：%@"
+          }
+        }
+      }
+    },
+    "退出后自动清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defer Until Exit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出后自动清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出後自動清理"
+          }
+        }
+      }
+    },
+    "AI 决策理由": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Rationale"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 决策理由"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 決策理由"
+          }
+        }
+      }
+    },
+    "保留并永久记住": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep & Remember Forever"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留并永久记住"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留並永久記住"
+          }
+        }
+      }
+    },
+    "Agent-Native 本地协同控制面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent-Native Local Control Plane"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent-Native 本地协同控制面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent-Native 本機協同控制面"
+          }
+        }
+      }
+    },
+    "Broker 已就绪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broker Ready"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broker 已就绪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broker 已就緒"
+          }
+        }
+      }
+    },
+    "Broker 未启动": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broker Inactive"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broker 未启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broker 未啟動"
+          }
+        }
+      }
+    },
+    "通过 Unix Domain Socket 与 Developer ID 内核签名校验接收个人 AI 的令牌化方案，100% 本地零联网，严禁原始路径与 PID 参数。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receives tokenized plans from your personal AI over a local Unix Domain Socket verified by Developer ID code signing. 100% offline with zero raw path or PID inputs."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 Unix Domain Socket 与 Developer ID 内核签名校验接收个人 AI 的令牌化方案，100% 本地零联网，严禁原始路径与 PID 参数。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透過 Unix Domain Socket 與 Developer ID 核心簽章校驗接收個人 AI 的權杖化方案，100% 本機零聯網，嚴禁原始路徑與 PID 參數。"
+          }
+        }
+      }
+    },
+    "审批待审方案（%d）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review Pending Plans (%d)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审批待审方案（%d）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "審批待審方案（%d）"
+          }
+        }
+      }
+    },
+    "配置 10 款 AI 客户端与微技能": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure 10 AI Clients & Skill"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置 10 款 AI 客户端与微技能"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定 10 款 AI 用戶端與微技能"
+          }
+        }
+      }
+    },
+    "当前有 %d 份 Tier 1 优化方案等待人工审批": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Tier 1 optimization plans awaiting human approval"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前有 %d 份 Tier 1 优化方案等待人工审批"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前有 %d 份 Tier 1 最佳化方案等待人工審批"
+          }
+        }
+      }
+    },
+    "当前有 1 份 Tier 1 优化方案等待人工审批": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Tier 1 optimization plan awaiting human approval"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前有 1 份 Tier 1 优化方案等待人工审批"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前有 1 份 Tier 1 最佳化方案等待人工審批"
+          }
+        }
+      }
+    },
+    "展开审批卡": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Approval Card"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开审批卡"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展開審批卡"
+          }
+        }
+      }
+    },
+    "Tier 0 静默安全域预授权矩阵": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tier 0 Silent Safe-Domain Pre-Authorization"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tier 0 静默安全域预授权矩阵"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tier 0 靜默安全域預授權矩陣"
+          }
+        }
+      }
+    },
+    "全部子域默认关闭，需逐项显式开启。仅移入系统废纸篓并记入可回滚事务账本，遇占锁自动转延迟队列（孤儿进程仅发送温和 SIGTERM）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All domains default to off and require explicit opt-in. Files move to Trash with rollback receipts and defer when locked; orphan processes receive graceful SIGTERM only."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部子域默认关闭，需逐项显式开启。仅移入系统废纸篓并记入可回滚事务账本，遇占锁自动转延迟队列（孤儿进程仅发送温和 SIGTERM）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部子域預設關閉，需逐項明確開啟。僅移入系統垃圾桶並記入可回滾交易帳本，遇佔鎖自動轉延遲佇列（孤兒處理程序僅發送溫和 SIGTERM）。"
+          }
+        }
+      }
+    },
+    "已开启 %d / %d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d / %d enabled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开启 %d / %d"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已開啟 %d / %d"
+          }
+        }
+      }
+    },
+    "Tier 0 预授权：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tier 0 pre-authorization: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tier 0 预授权：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tier 0 預授權：%@"
+          }
+        }
+      }
+    },
+    "可再生的系统、构建工具与 AI 助手缓存，移入废纸篓且可原位还原。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regenerable system, build-tool, and AI assistant caches moved to Trash with in-place restore."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可再生的系统、构建工具与 AI 助手缓存，移入废纸篓且可原位还原。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可再生的系統、建置工具與 AI 助手快取，移入垃圾桶且可原位還原。"
+          }
+        }
+      }
+    },
+    "静置超 24 小时、无活跃模型引用且无进程占锁的 MLX KV 缓存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreferenced MLX KV caches idle for over 24 hours with zero open file handles."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "静置超 24 小时、无活跃模型引用且无进程占锁的 MLX KV 缓存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "靜置超 24 小時、無活躍模型參照且無處理程序佔鎖的 MLX KV 快取。"
+          }
+        }
+      }
+    },
+    "已脱链的 Hugging Face 孤儿分片与中断的 Ollama 半截下载块。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlinked Hugging Face orphan blobs and interrupted Ollama partial download fragments."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已脱链的 Hugging Face 孤儿分片与中断的 Ollama 半截下载块。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已脫鏈的 Hugging Face 孤兒分片與中斷的 Ollama 半截下載區塊。"
+          }
+        }
+      }
+    },
+    "无项目硬链引用的 pnpm 孤立 CAS 块、uv 归档与 Homebrew 已装安装包。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreferenced pnpm CAS blocks (nlink = 1), uv archives, and already-installed Homebrew downloads."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无项目硬链引用的 pnpm 孤立 CAS 块、uv 归档与 Homebrew 已装安装包。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無專案硬連結參照的 pnpm 孤立 CAS 區塊、uv 封存與 Homebrew 已安裝套件檔。"
+          }
+        }
+      }
+    },
+    "无活跃句柄占用的系统代码签名临时克隆副本；占锁时自动转延迟队列。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlocked system code-sign temporary clones; automatically deferred when handles are open."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无活跃句柄占用的系统代码签名临时克隆副本；占锁时自动转延迟队列。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無活躍控制代碼佔用的系統程式碼簽章暫存複製副本；佔鎖時自動轉延遲佇列。"
+          }
+        }
+      }
+    },
+    "失去宿主终端的 PPID=1 孤儿无头浏览器树与僵尸 MCP，仅发温和 SIGTERM。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detached PPID=1 headless browser trees and zombie MCP processes terminated gracefully with SIGTERM."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失去宿主终端的 PPID=1 孤儿无头浏览器树与僵尸 MCP，仅发温和 SIGTERM。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失去宿主終端機的 PPID=1 孤兒無頭瀏覽器樹與殭屍 MCP，僅發溫和 SIGTERM。"
+          }
+        }
+      }
+    },
+    "需要人工把关的优化域。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimization domain requiring manual approval."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要人工把关的优化域。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要人工把關的最佳化域。"
+          }
+        }
+      }
+    },
+    "退出触发式延迟清理队列": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit-Triggered Deferred Cleanup Queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出触发式延迟清理队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出觸發式延遲清理佇列"
+          }
+        }
+      }
+    },
+    "零轮询监听应用与进程退出事件：目标退出 1.5 秒后复检 inode 与占用锁，安全移入废纸篓并归入原事务账本。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zero-polling exit listeners wait 1.5s after app or process exit, re-verify inode and lock state, then safely move targets to Trash under the original transaction."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "零轮询监听应用与进程退出事件：目标退出 1.5 秒后复检 inode 与占用锁，安全移入废纸篓并归入原事务账本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "零輪詢監聽應用程式與處理程序退出事件：目標退出 1.5 秒後複檢 inode 與佔用鎖，安全移入垃圾桶並歸入原交易帳本。"
+          }
+        }
+      }
+    },
+    "排队中 %d 项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d queued"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队中 %d 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排隊中 %d 項"
+          }
+        }
+      }
+    },
+    "当前没有等待退出的延迟清理项。当 AI 提交的目标正被浏览器或 IDE 占用时，会自动挂入此处并在目标退出后安全移入废纸篓。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No deferred cleanup items are waiting right now. Targets locked by a browser or IDE are queued here and safely moved to Trash after exit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前没有等待退出的延迟清理项。当 AI 提交的目标正被浏览器或 IDE 占用时，会自动挂入此处并在目标退出后安全移入废纸篓。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前沒有等待退出的延遲清理項。當 AI 提交的目標正被瀏覽器或 IDE 佔用時，會自動掛入此處並在目標退出後安全移入垃圾桶。"
+          }
+        }
+      }
+    },
+    "等待占用进程释放": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for locking process to exit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待占用进程释放"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待佔用處理程序釋放"
+          }
+        }
+      }
+    },
+    "等待退出：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for exit: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待退出：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待退出：%@"
+          }
+        }
+      }
+    },
+    "取消排队": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消排队"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消排隊"
+          }
+        }
+      }
+    },
+    "等待退出": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Exit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待退出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待退出"
+          }
+        }
+      }
+    },
+    "已过期作废": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expired"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已过期作废"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已過期作廢"
+          }
+        }
+      }
+    },
+    "文件已变化 · 跳过": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed · Skipped"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件已变化 · 跳过"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案已變化 · 略過"
+          }
+        }
+      }
+    },
+    "已取消": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消"
+          }
+        }
+      }
+    },
+    "执行失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行失敗"
+          }
+        }
+      }
+    },
+    "即将过期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expiring soon"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即将过期"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即將過期"
+          }
+        }
+      }
+    },
+    "剩余 %d 天 %d 小时过期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expires in %dd %dh"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余 %d 天 %d 小时过期"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩餘 %d 天 %d 小時過期"
+          }
+        }
+      }
+    },
+    "剩余 %d 小时 %d 分钟过期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expires in %dh %dm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余 %d 小时 %d 分钟过期"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩餘 %d 小時 %d 分鐘過期"
+          }
+        }
+      }
+    },
+    "剩余 %d 分钟过期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expires in %dm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余 %d 分钟过期"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩餘 %d 分鐘過期"
+          }
+        }
+      }
+    },
+    "跨 AI 共享保护白名单账本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cross-AI Shared Protection Shield Ledger"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨 AI 共享保护白名单账本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨 AI 共用保護白名單帳本"
+          }
+        }
+      }
+    },
+    "本地 0600 零上云存储，跨全部 10 款 AI 客户端生效。MCP 侧严守只增不减防提示词注入，仅可在此 GUI 界面移除保护。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stored locally with 0600 permissions across all 10 AI clients. MCP can only tighten protection against prompt injection; shields can only be removed here in the GUI."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地 0600 零上云存储，跨全部 10 款 AI 客户端生效。MCP 侧严守只增不减防提示词注入，仅可在此 GUI 界面移除保护。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機 0600 零上雲儲存，跨全部 10 款 AI 用戶端生效。MCP 側嚴守只增不減防提示詞注入，僅可在此 GUI 介面移除保護。"
+          }
+        }
+      }
+    },
+    "%d 条保护盾": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d shields"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 条保护盾"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 條保護盾"
+          }
+        }
+      }
+    },
+    "路径与仓库保护盾": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected Paths & Git Repositories"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "路径与仓库保护盾"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "路徑與倉庫保護盾"
+          }
+        }
+      }
+    },
+    "本地模型家族保护盾（family_key）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected Local Model Families (family_key)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地模型家族保护盾（family_key）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機模型家族保護盾（family_key）"
+          }
+        }
+      }
+    },
+    "尚未添加自定义保护盾。在 Tier 1 审批卡点击「保留并永久记住」，或由个人 AI 通过 MCP 收紧保护后，将自动汇总于此。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No custom protection shields yet. Items marked Keep & Remember Forever in approval cards or tightened via MCP appear here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未添加自定义保护盾。在 Tier 1 审批卡点击「保留并永久记住」，或由个人 AI 通过 MCP 收紧保护后，将自动汇总于此。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未新增自訂保護盾。在 Tier 1 審批卡點擊「保留並永久記住」，或由個人 AI 透過 MCP 收緊保護後，將自動彙整於此。"
+          }
+        }
+      }
+    },
+    "移除保护": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Shield"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除保护"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除保護"
+          }
+        }
+      }
+    },
+    "MCP 服务与 10 款 AI 客户端接入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP Server & 10 AI Client Onboarding"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 服务与 10 款 AI 客户端接入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 服務與 10 款 AI 用戶端接入"
+          }
+        }
+      }
+    },
+    "把 CleanNest 的本机证据与 Pro 令牌化协同能力接入你的 AI 客户端": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect CleanNest local evidence and Pro tokenized collaboration to your AI clients"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把 CleanNest 的本机证据与 Pro 令牌化协同能力接入你的 AI 客户端"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將 CleanNest 的本機證據與 Pro 權杖化協同能力接入你的 AI 用戶端"
+          }
+        }
+      }
+    },
+    "通过本机 stdio 运行，无 HTTP 端口；17 项免费只读工具永久无锁，5 项 Pro 令牌化协同工具经 Developer ID 签名本地 UDS Broker 串行守护，零原始路径与 PID 参数。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs over local stdio with no HTTP port. 17 read-only tools stay permanently free; 5 Pro tokenized tools route through a Developer ID-verified local UDS broker with zero raw path or PID arguments."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过本机 stdio 运行，无 HTTP 端口；17 项免费只读工具永久无锁，5 项 Pro 令牌化协同工具经 Developer ID 签名本地 UDS Broker 串行守护，零原始路径与 PID 参数。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透過本機 stdio 執行，無 HTTP 連接埠；17 項免費唯讀工具永久無鎖，5 項 Pro 權杖化協同工具經 Developer ID 簽章本機 UDS Broker 串行守護，零原始路徑與 PID 參數。"
+          }
+        }
+      }
+    },
+    "%d 只读 + %d Pro 协同": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Read-Only + %d Pro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 只读 + %d Pro 协同"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 唯讀 + %d Pro 協同"
+          }
+        }
+      }
+    },
+    "已接入 %d / %d 款客户端": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d / %d clients connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已接入 %d / %d 款客户端"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已接入 %d / %d 款用戶端"
+          }
+        }
+      }
+    },
+    "官方 cleannest-autopilot 微技能（< 1 KB 零上下文税软链）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official cleannest-autopilot Micro-Skill (< 1 KB Zero-Tax Symlink)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "官方 cleannest-autopilot 微技能（< 1 KB 零上下文税软链）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "官方 cleannest-autopilot 微技能（< 1 KB 零上下文稅軟連結）"
+          }
+        }
+      }
+    },
+    "让任意已接入 AI 助手理解令牌化安全边界与延迟清理流程": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teach any connected AI assistant CleanNest's tokenized guardrails and deferred cleanup flow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让任意已接入 AI 助手理解令牌化安全边界与延迟清理流程"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讓任意已接入 AI 助手理解權杖化安全邊界與延遲清理流程"
+          }
+        }
+      }
+    },
+    "以单一真相源符号链接挂载 App 内置微技能，随应用升级自动同步、零漂移硬拷贝，全文低于 900 Bytes 不挤占上下文窗口。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links directly to the bundled skill inside CleanNest.app so upgrades stay drift-free with zero hard copies and under 900 bytes of context overhead."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以单一真相源符号链接挂载 App 内置微技能，随应用升级自动同步、零漂移硬拷贝，全文低于 900 Bytes 不挤占上下文窗口。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以單一真相來源符號連結掛載 App 內建微技能，隨應用程式升級自動同步、零漂移硬拷貝，全文低於 900 Bytes 不擠佔上下文視窗。"
+          }
+        }
+      }
+    },
+    "已就绪 %d / %d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d / %d ready"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已就绪 %d / %d"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已就緒 %d / %d"
+          }
+        }
+      }
+    },
+    "未检测到内置技能": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundled Skill Unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未检测到内置技能"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未偵測到內建技能"
+          }
+        }
+      }
+    },
+    "接入后，直接对你的 AI 说：「全自动帮我操作 CleanNest」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once connected, tell your AI: \"Automatically operate CleanNest for me\""
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接入后，直接对你的 AI 说：「全自动帮我操作 CleanNest」"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接入後，直接對你的 AI 說：「全自動幫我操作 CleanNest」"
+          }
+        }
+      }
+    },
+    "关闭微技能提示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss skill notice"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭微技能提示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉微技能提示"
+          }
+        }
+      }
+    },
+    "当前运行环境未包含内置 AgentSkills 目录（打包后的 CleanNest.app 自动内置）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The bundled AgentSkills directory is not present in this runtime (included automatically in packaged CleanNest.app builds)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前运行环境未包含内置 AgentSkills 目录（打包后的 CleanNest.app 自动内置）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前執行環境未包含內建 AgentSkills 目錄（封裝後的 CleanNest.app 自動內建）。"
+          }
+        }
+      }
+    },
+    "一键创建 / 同步全部软链": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link / Sync All"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键创建 / 同步全部软链"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一鍵建立 / 同步全部軟連結"
+          }
+        }
+      }
+    },
+    "移除全部软链": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove All Links"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除全部软链"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除全部軟連結"
+          }
+        }
+      }
+    },
+    "已就绪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已就绪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已就緒"
+          }
+        }
+      }
+    },
+    "待同步路径": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Path Needs Sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待同步路径"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待同步路徑"
+          }
+        }
+      }
+    },
+    "冲突保护": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict Protected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冲突保护"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衝突保護"
+          }
+        }
+      }
+    },
+    "未软链": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Linked"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未软链"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未軟連結"
+          }
+        }
+      }
+    },
+    "目录未探测": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Directory Not Found"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目录未探测"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目錄未偵測"
+          }
+        }
+      }
+    },
+    "更新软链": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新软链"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新軟連結"
+          }
+        }
+      }
+    },
+    "创建软链": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建软链"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建立軟連結"
+          }
+        }
+      }
+    },
+    "已软链至当前 CleanNest.app 内置官方微技能，升级时自动保持最新。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked to the bundled skill in this CleanNest.app; stays up to date across upgrades."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已软链至当前 CleanNest.app 内置官方微技能，升级时自动保持最新。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已軟連結至目前 CleanNest.app 內建官方微技能，升級時自動保持最新。"
+          }
+        }
+      }
+    },
+    "当前指向另一份 CleanNest 副本：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Currently points to another CleanNest copy: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前指向另一份 CleanNest 副本：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前指向另一份 CleanNest 副本：%@"
+          }
+        }
+      }
+    },
+    "已检测到该客户端技能目录，点击即可创建零漂移软链。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skill directory detected. Click to create a drift-free symlink."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已检测到该客户端技能目录，点击即可创建零漂移软链。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已偵測到該用戶端技能目錄，點擊即可建立零漂移軟連結。"
+          }
+        }
+      }
+    },
+    "尚未检测到父级技能目录；创建软链时将按需自动建立目录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent skill directory not detected yet; it will be created when linking."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未检测到父级技能目录；创建软链时将按需自动建立目录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未偵測到父級技能目錄；建立軟連結時將按需自動建立目錄。"
+          }
+        }
+      }
+    },
+    "请至少保留一项再执行批准。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select at least one item before approving."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请至少保留一项再执行批准。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請至少保留一項再執行核准。"
+          }
+        }
+      }
+    },
+    "演示模式：已确认批准 %d 项操作，真实系统文件未被改动。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode: confirmed %d items; no real system files were modified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示模式：已确认批准 %d 项操作，真实系统文件未被改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示範模式：已確認核准 %d 項操作，真實系統檔案未被改動。"
+          }
+        }
+      }
+    },
+    "已按确认方案执行并记录可回滚事务。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Executed confirmed plan and recorded a restorable transaction."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已按确认方案执行并记录可回滚事务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已按確認方案執行並記錄可回滾交易。"
+          }
+        }
+      }
+    },
+    "已加入本地跨 AI 共享保护白名单。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to the local cross-AI protection shield ledger."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已加入本地跨 AI 共享保护白名单。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已加入本機跨 AI 共用保護白名單。"
+          }
+        }
+      }
+    },
+    "已拒绝该待审优化方案，未改动任何文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rejected the pending optimization plan; no files were changed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拒绝该待审优化方案，未改动任何文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拒絕該待審最佳化方案，未改動任何檔案。"
+          }
+        }
+      }
+    },
+    "已从本地保护白名单移除路径保护盾。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed path protection shield from the local ledger."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从本地保护白名单移除路径保护盾。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已從本機保護白名單移除路徑保護盾。"
+          }
+        }
+      }
+    },
+    "已从本地保护白名单移除模型家族保护盾。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed model family shield from the local ledger."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从本地保护白名单移除模型家族保护盾。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已從本機保護白名單移除模型家族保護盾。"
+          }
+        }
+      }
+    },
+    "已取消该项的退出后延迟清理排队。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelled deferred cleanup queue item."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消该项的退出后延迟清理排队。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消該項的退出後延遲清理排隊。"
+          }
+        }
+      }
+    },
+    "演示模式：已演练微技能软链同步，未修改本机技能目录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode: simulated micro-skill symlink sync without modifying local directories."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示模式：已演练微技能软链同步，未修改本机技能目录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示範模式：已演練微技能軟連結同步，未修改本機技能目錄。"
+          }
+        }
+      }
+    },
+    "当前运行环境未打包官方微技能目录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official micro-skill directory is not bundled in this runtime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前运行环境未打包官方微技能目录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前執行環境未封裝官方微技能目錄。"
+          }
+        }
+      }
+    },
+    "已向 %d 个技能目录同步官方微技能软链。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced official micro-skill symlink to %d skill directories."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已向 %d 个技能目录同步官方微技能软链。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已向 %d 個技能目錄同步官方微技能軟連結。"
+          }
+        }
+      }
+    },
+    "演示模式：已演练微技能软链移除，未修改本机技能目录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode: simulated micro-skill symlink removal without modifying local directories."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示模式：已演练微技能软链移除，未修改本机技能目录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示範模式：已演練微技能軟連結移除，未修改本機技能目錄。"
+          }
+        }
+      }
+    },
+    "已移除所选官方微技能软链。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed selected official micro-skill symlinks."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除所选官方微技能软链。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除所選官方微技能軟連結。"
+          }
+        }
+      }
+    },
+    "审批 AI 优化方案（%d）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review AI Optimization Plans (%d)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审批 AI 优化方案（%d）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "審批 AI 最佳化方案（%d）"
+          }
+        }
+      }
+    },
+    "AI 优化方案待审批（%d）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Optimization Plans Pending (%d)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 优化方案待审批（%d）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 最佳化方案待審批（%d）"
+          }
+        }
+      }
+    },
+    "Google Chrome 签名临时克隆副本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Chrome Temporary Code-Sign Clone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Chrome 签名临时克隆副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Chrome 簽章暫存複製副本"
+          }
+        }
+      }
+    },
+    "Playwright 旧版 Chromium 浏览器缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legacy Playwright Chromium Browser Cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playwright 旧版 Chromium 浏览器缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playwright 舊版 Chromium 瀏覽器快取"
+          }
+        }
+      }
+    },
+    "为即将启动的 32B 本地推理腾出 55 GB 空间，保留当前主力模型并优先走可回滚废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free 55 GB for upcoming 32B local inference while keeping your active primary model and preferring recoverable Trash moves"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为即将启动的 32B 本地推理腾出 55 GB 空间，保留当前主力模型并优先走可回滚废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為即將啟動的 32B 本機推論騰出 55 GB 空間，保留目前主力模型並優先走可回滾垃圾桶"
+          }
+        }
+      }
+    },
+    "最近 19 天未加载，且你上周已切换至 Qwen3.5-35B-A3B 作为主力推理模型；移入废纸篓后仍可随时一键原位还原。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused for 19 days after you switched to Qwen3.5-35B-A3B last week; moved to Trash for one-click in-place restore anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 19 天未加载，且你上周已切换至 Qwen3.5-35B-A3B 作为主力推理模型；移入废纸篓后仍可随时一键原位还原。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 19 天未載入，且你上週已切換至 Qwen3.5-35B-A3B 作為主力推論模型；移入垃圾桶後仍可隨時一鍵原位還原。"
+          }
+        }
+      }
+    },
+    "该功能分支 PR 已于 6 天前合入主干且工作区干净，但当前仍有构建索引器持有句柄，批准后将在进程退出后自动移入废纸篓。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This feature branch PR merged 6 days ago with a clean worktree, though an indexer still holds handles; once approved, it moves to Trash after exit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该功能分支 PR 已于 6 天前合入主干且工作区干净，但当前仍有构建索引器持有句柄，批准后将在进程退出后自动移入废纸篓。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該功能分支 PR 已於 6 天前合併至主幹且工作區乾淨，但目前仍有建置索引器持有控制代碼，核准後將在處理程序退出後自動移入垃圾桶。"
+          }
+        }
+      }
+    },
+    "本机当前活跃工程均面向 iOS 18 SDK，该旧版模拟器镜像已 45 天未使用；移除后若未来需要回归需从 Xcode 重新下载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active projects target the iOS 18 SDK and this runtime has been idle for 45 days; removing it frees space but requires re-downloading from Xcode if needed later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机当前活跃工程均面向 iOS 18 SDK，该旧版模拟器镜像已 45 天未使用；移除后若未来需要回归需从 Xcode 重新下载。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機目前活躍專案均面向 iOS 18 SDK，該舊版模擬器映像已 45 天未使用；移除後若未來需要回歸需從 Xcode 重新下載。"
+          }
+        }
+      }
+    },
+    "可再生系统与开发缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regenerable System & Dev Caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可再生系统与开发缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可再生系統與開發快取"
+          }
+        }
+      }
+    },
+    "无主 MLX KV 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreferenced MLX KV Cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无主 MLX KV 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無主 MLX KV 快取"
+          }
+        }
+      }
+    },
+    "脱链孤儿模型分片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orphan Model Blobs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "脱链孤儿模型分片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "脫鏈孤兒模型分片"
+          }
+        }
+      }
+    },
+    "包管理器孤立死缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orphan Package Store Cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包管理器孤立死缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套件管理器孤立死快取"
+          }
+        }
+      }
+    },
+    "系统签名临时克隆副本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary Code-Sign Clones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统签名临时克隆副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統簽章暫存複製副本"
+          }
+        }
+      }
+    },
+    "孤儿无头浏览器与僵尸 MCP 进程树": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orphan Headless Browsers & Zombie MCP Trees"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "孤儿无头浏览器与僵尸 MCP 进程树"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "孤兒無頭瀏覽器與殭屍 MCP 處理程序樹"
+          }
+        }
+      }
+    },
+    "休眠本地大模型权重": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dormant Local LLM Weights"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "休眠本地大模型权重"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "休眠本機大型模型權重"
+          }
+        }
+      }
+    },
+    "容器虚拟磁盘": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Container Virtual Disks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器虚拟磁盘"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器虛擬磁碟"
+          }
+        }
+      }
+    },
+    "已卸载应用残留数据包": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstalled App Support Leftovers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已卸载应用残留数据包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已解除安裝應用程式殘留資料套件"
+          }
+        }
+      }
+    },
+    "已结项 Git Worktree 构建缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged Git Worktree Build Caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已结项 Git Worktree 构建缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已結項 Git Worktree 建置快取"
+          }
+        }
+      }
+    },
+    "AI 助手历史冷会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cold AI Assistant Sessions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 助手历史冷会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 助手歷史冷工作階段"
+          }
+        }
+      }
+    },
+    "大型应用程序": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large Applications"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大型应用程序"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大型應用程式"
+          }
+        }
+      }
+    },
+    "闲置后台应用暂退": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle Background App Pause"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "闲置后台应用暂退"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閒置背景應用程式暫退"
+          }
+        }
+      }
+    },
+    "Codex Skills": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex Skills"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex Skills"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex Skills"
+          }
+        }
+      }
+    },
+    "Claude Code Skills": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Skills"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Skills"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Skills"
+          }
+        }
+      }
+    },
+    "Shared Agent Skills": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared Agent Skills"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared Agent Skills"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared Agent Skills"
+          }
+        }
+      }
+    },
+    "Antigravity Skills": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity Skills"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity Skills"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity Skills"
+          }
+        }
+      }
+    },
+    "Orca": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca"
+          }
+        }
+      }
+    },
+    "Antigravity": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity"
+          }
+        }
+      }
+    },
+    "OpenCode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode"
+          }
+        }
+      }
+    },
+    "目标位置已存在非软链文件或目录，按 fail-closed 原则拒绝覆盖。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A non-symlink file or directory already exists at this path; refused to overwrite (fail-closed)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标位置已存在非软链文件或目录，按 fail-closed 原则拒绝覆盖。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標位置已存在非軟連結檔案或目錄，按 fail-closed 原則拒絕覆寫。"
+          }
+        }
+      }
+    },
+    "无法解析既有软链目标，拒绝覆盖。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to resolve the existing symlink target; refused to overwrite."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解析既有软链目标，拒绝覆盖。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法解析既有軟連結目標，拒絕覆寫。"
+          }
+        }
+      }
+    },
+    "%d 份 AI 优化方案待审批 · 共 %d 项 · 约 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d AI optimization plans pending · %d items · ~%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 份 AI 优化方案待审批 · 共 %d 项 · 约 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 份 AI 最佳化方案待審批 · 共 %d 項 · 約 %@"
+          }
+        }
+      }
+    },
+    "AI 优化方案待审批 · %d 项候选 · 约 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI optimization plan pending · %d items · ~%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 优化方案待审批 · %d 项候选 · 约 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 最佳化方案待審批 · %d 項候選 · 約 %@"
           }
         }
       }
