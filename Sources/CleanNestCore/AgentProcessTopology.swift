@@ -1529,6 +1529,79 @@ public struct AgentProcessTopologyScanner: Sendable {
             )
         }
 
+        // Propagate orphan status downward along the process tree: if a parent
+        // or anchor host process is itself an orphaned candidate (for example,
+        // a PPID=1 Headless Chrome root), its direct Helper descendants belong
+        // to the same orphaned tree rather than being protected as active.
+        if launchAgents.querySucceeded {
+            var orphanPIDs = Set(
+                nodes.filter { $0.disposition == .orphanedCandidate }.map(\.pid)
+            )
+            for _ in 0..<16 {
+                var promotedAny = false
+                for index in nodes.indices {
+                    let node = nodes[index]
+                    guard node.disposition == .activeAttached,
+                          node.role != .agentHost,
+                          !node.hasControllingTTY,
+                          !node.isWithinOrphanGracePeriod,
+                          node.launchAgentLabel == nil,
+                          node.pid != currentProcessID,
+                          !protectedAncestorPIDs.contains(node.pid),
+                          let execPath = node.executablePath, !execPath.isEmpty,
+                          !AgentProcessSafetyGuard.isCriticalSystemProcess(
+                              name: node.name,
+                              executablePath: execPath
+                          ) else {
+                        continue
+                    }
+                    let parentIsOrphan = orphanPIDs.contains(node.parentPID)
+                    let anchorIsOrphan = node.anchorHostPID.map { orphanPIDs.contains($0) } ?? false
+                    guard parentIsOrphan || anchorIsOrphan else { continue }
+
+                    let orphanRootPID = parentIsOrphan ? node.parentPID : (node.anchorHostPID ?? node.parentPID)
+                    let promotedReason = CoreText.format(
+                        "所属父/宿主进程 (PID %@) 已被判为孤儿进程，归入同一孤儿进程树可一并回收。",
+                        "\(orphanRootPID)"
+                    )
+                    nodes[index] = AgentProcessNode(
+                        pid: node.pid,
+                        parentPID: node.parentPID,
+                        processGroupID: node.processGroupID,
+                        ownerUserID: node.ownerUserID,
+                        startSeconds: node.startSeconds,
+                        startMicroseconds: node.startMicroseconds,
+                        name: node.name,
+                        displayName: node.displayName,
+                        executablePath: node.executablePath,
+                        executablePathFingerprint: node.executablePathFingerprint,
+                        role: node.role,
+                        disposition: .orphanedCandidate,
+                        matchedSignature: node.matchedSignature,
+                        packageHint: node.packageHint,
+                        redactedCommandSummary: node.redactedCommandSummary,
+                        physicalFootprintBytes: node.physicalFootprintBytes,
+                        residentBytes: node.residentBytes,
+                        cpuPercent: node.cpuPercent,
+                        ageSeconds: node.ageSeconds,
+                        hasControllingTTY: node.hasControllingTTY,
+                        hasActiveParentPipe: node.hasActiveParentPipe,
+                        isWithinOrphanGracePeriod: node.isWithinOrphanGracePeriod,
+                        anchorHostPID: nil,
+                        anchorHostName: nil,
+                        ancestorChain: node.ancestorChain,
+                        launchAgentLabel: nil,
+                        reason: promotedReason,
+                        terminationImpact: Self.terminationImpact(for: node.role, displayName: node.displayName),
+                        homeDirectory: homeDirectory
+                    )
+                    orphanPIDs.insert(node.pid)
+                    promotedAny = true
+                }
+                if !promotedAny { break }
+            }
+        }
+
         nodes.sort(by: Self.sortNodes)
         let hostGroups = Self.buildHostGroups(from: nodes)
         let orphanCount = nodes.filter { $0.disposition == .orphanedCandidate }.count

@@ -34,17 +34,28 @@ struct SettingsView: View {
                     subtitle: "管理监测、隐私权限、本机模型与只读接口。"
                 )
                 HStack(alignment: .top, spacing: 20) {
-                    sectionNavigation.frame(width: 174)
+                    sectionNavigation.frame(width: 206)
                     Divider()
-                    ScrollView {
-                        selectedSectionContent
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.bottom, 128)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            selectedSectionContent
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.bottom, 128)
+                        }
+                        // Clear zone covers the pill nav plus the gap above it, and a short, steep fade starts right
+                        // below a fully visible card: the next card's header never peeks as a half-faded ghost,
+                        // while the last line of the card above stays fully opaque (1440x900 first screen).
+                        .cnFloatingNavScrollMask(topFadeHeight: 14, clearZoneHeight: 100, fadeHeight: 22)
+                        .onAppear {
+                            scrollToSettingsTargetIfNeeded(proxy: proxy)
+                        }
+                        .onChange(of: store.requestedSnapshotScrollTarget) { _, _ in
+                            scrollToSettingsTargetIfNeeded(proxy: proxy)
+                        }
+                        .onChange(of: store.selectedSettingsSection) { _, _ in
+                            scrollToSettingsTargetIfNeeded(proxy: proxy)
+                        }
                     }
-                    // Clear zone covers the pill nav plus the gap above it, and a short, steep fade starts right
-                    // below a fully visible card: the next card's header never peeks as a half-faded ghost,
-                    // while the last line of the card above stays fully opaque (1440x900 first screen).
-                    .cnFloatingNavScrollMask(topFadeHeight: 14, clearZoneHeight: 100, fadeHeight: 22)
                 }
         }
         .padding(.horizontal, CNTheme.pagePadding)
@@ -246,9 +257,22 @@ struct SettingsView: View {
             case .cliAndMCP:
                 cliCard
                 mcpCard
+                    .id("mcp-clients")
+                AgentAutopilotSkillOnboardingCard()
+                    .id("agent-autopilot-skills")
             }
         }
         .id(activeTargetSection)
+    }
+
+    private func scrollToSettingsTargetIfNeeded(proxy: ScrollViewProxy) {
+        guard let target = store.requestedSnapshotScrollTarget, !target.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            proxy.scrollTo(target, anchor: .top)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            proxy.scrollTo(target, anchor: .top)
+        }
     }
 
     /// Always-accessible shortcuts for license management, thermal hand-back, and helper removal
@@ -2104,22 +2128,35 @@ struct SettingsView: View {
     }
 
     private var mcpCard: some View {
-        SurfaceCard(title: "只读 MCP", symbol: "terminal", tint: CNTheme.accentSecondary(for: settingsSkin)) {
+        let registeredCount = store.mcpClientStatuses.filter { $0.state.isRegisteredCurrent }.count
+        let totalClients = store.mcpClientStatuses.count
+        return SurfaceCard(title: "MCP 服务与 10 款 AI 客户端接入", symbol: "terminal", tint: CNTheme.accentSecondary(for: settingsSkin)) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("把 CleanNest 的本机证据交给你的 AI 客户端读取")
+                        Text("把 CleanNest 的本机证据与 Pro 令牌化协同能力接入你的 AI 客户端")
                             .font(.subheadline.weight(.semibold))
-                        Text("仅通过本机标准输入/输出运行；没有 HTTP 端口，没有删除、结束进程或修改设置的工具。支持预览变更并备份原配置后受控接入。")
+                        Text("通过本机 stdio 运行，无 HTTP 端口；17 项免费只读工具永久无锁，5 项 Pro 令牌化协同工具经 Developer ID 签名本地 UDS Broker 串行守护，零原始路径与 PID 参数。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
-                    StatusPill(
-                        text: CNL10n.format("%d 项只读工具", ReadOnlyIntegrationCatalog.mcpToolCount),
-                        symbol: "lock.shield",
-                        style: .success
-                    )
+                    VStack(alignment: .trailing, spacing: 5) {
+                        StatusPill(
+                            text: CNL10n.format("%d 只读 + %d Pro 协同", ReadOnlyIntegrationCatalog.mcpToolCount, ProAutopilotMCPToolCatalog.toolDescriptors.count),
+                            symbol: "lock.shield",
+                            style: .success
+                        )
+                        if totalClients > 0 {
+                            StatusPill(
+                                text: CNL10n.format("已接入 %d / %d 款客户端", registeredCount, totalClients),
+                                symbol: nil,
+                                style: registeredCount > 0 ? .success : .neutral,
+                                showDot: false
+                            )
+                        }
+                    }
                 }
 
                 if let msg = store.cliMCPIntegrationMessage {

@@ -688,7 +688,8 @@ public struct CleanNestCLIRunner: Sendable {
             if let provider = hostScannerOverrides.systemDataProvider {
                 return await provider(stdHome, systemDataURL)
             }
-            if let persisted = try? SystemDataReportPersistence.load(from: systemDataURL, homeDirectory: stdHome) {
+            if let persisted = try? SystemDataReportPersistence.load(from: systemDataURL, homeDirectory: stdHome),
+               Date().timeIntervalSince(persisted.capturedAt) <= ReadOnlyMCPServer.systemDataSnapshotTTL {
                 return persisted
             }
             return try? await SystemDataScanner(maximumEntriesPerLocation: 25_000).scan(
@@ -696,6 +697,10 @@ public struct CleanNestCLIRunner: Sendable {
                 protectedAccessConfirmed: false
             )
         }()
+        async let openFileTask = hostScannerOverrides.openFiles()
+        async let commandsTask = hostScannerOverrides.modelCommands()
+        let runtimeSnapshot = await runtimeSnapshotTask
+        let openPaths = await openFileTask
         async let trapsTask: HiddenSpaceTrapSnapshot? = {
             if let provider = hostScannerOverrides.hiddenTrapsProvider {
                 return await provider(stdHome)
@@ -705,14 +710,12 @@ public struct CleanNestCLIRunner: Sendable {
                     homeDirectory: stdHome,
                     hasFullDiskAccess: false
                 )
-                return HiddenSpaceTrapScanner(configuration: config).scan()
+                return HiddenSpaceTrapScanner(configuration: config).scan(
+                    openFilePaths: openPaths,
+                    openFileProbeFailed: openPaths == nil
+                )
             }.value
         }()
-
-        async let openFileTask = hostScannerOverrides.openFiles()
-        async let commandsTask = hostScannerOverrides.modelCommands()
-        let runtimeSnapshot = await runtimeSnapshotTask
-        let openPaths = await openFileTask
         async let artifactsTask = AgentWorktreeSlimmer(
             homeDirectory: stdHome, repositoryRoots: hostScannerOverrides.repositoryRoots, openFileProbe: { openPaths }
         ).scan()

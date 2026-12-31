@@ -640,6 +640,7 @@ extension AppStore {
             guard let self, !Task.isCancelled, !self.hasShutdownForTermination,
                   self.workspaceRootRevision == revision else { return }
             self.optedInWorkspaceRoots = roots
+            self.syncAgentAutopilotWorkspaceRoots()
         }
     }
 
@@ -661,6 +662,7 @@ extension AppStore {
         let addedCount = additions.count
         optedInWorkspaceRoots += additions
         persistOptedInWorkspaceSettings()
+        syncAgentAutopilotWorkspaceRoots()
 
         if rejectedCount > 0 && addedCount == 0 {
             workspaceRootFeedbackMessage = CNL10n.string("不能将整个主目录、系统目录、Library 或符号链接添加为工作区；请选择具体的项目或代码文件夹。")
@@ -678,6 +680,7 @@ extension AppStore {
         let targetPath = url.standardizedFileURL.path
         optedInWorkspaceRoots.removeAll { $0.standardizedFileURL.path == targetPath }
         persistOptedInWorkspaceSettings()
+        syncAgentAutopilotWorkspaceRoots()
         workspaceRootFeedbackMessage = nil
         workspaceRootFeedbackIsWarning = false
     }

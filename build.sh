@@ -5,6 +5,7 @@ PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIGURATION="${1:-release}"
 APP_NAME="CleanNest"
 MCP_NAME="CleanNestMCP"
+MCP_BUNDLE_IDENTIFIER="com.zone.cleannest.mcp"
 CLI_PRODUCT_NAME="CleanNestCLI"
 CLI_NAME="cleannest"
 LOGIN_ITEM_NAME="CleanNestLoginItem"
@@ -92,6 +93,17 @@ verify_automation_entitlement() {
     )"
     if [[ "$entitlement_value" != "true" ]]; then
         echo "签名验证失败：缺少 Finder 自动化所需的 Apple Events entitlement。" >&2
+        return 1
+    fi
+}
+
+verify_mcp_signing_identifier() {
+    local target="$1"
+    local sign_info
+    sign_info="$(codesign -dv "$target" 2>&1)"
+    if ! printf '%s\n' "$sign_info" | grep -Fxq "Identifier=$MCP_BUNDLE_IDENTIFIER"; then
+        echo "签名验证失败：$target 的签名 Identifier 必须精确为 $MCP_BUNDLE_IDENTIFIER。" >&2
+        printf '%s\n' "$sign_info" >&2
         return 1
     fi
 }
@@ -293,6 +305,11 @@ if (( COSMIC_PLATE_BYTES > 36700160 )); then
 fi
 mkdir -p "$STAGING_PATH/Contents/Resources/CosmicPlates"
 install -m 644 "$COSMIC_PLATE_SRC" "$STAGING_PATH/Contents/Resources/CosmicPlates/cosmic_gargantua_1600p.mp4"
+if [[ -f "$PROJECT_DIR/Resources/AgentSkills/cleannest-autopilot/SKILL.md" ]]; then
+    mkdir -p "$STAGING_PATH/Contents/Resources/AgentSkills/cleannest-autopilot"
+    install -m 644 "$PROJECT_DIR/Resources/AgentSkills/cleannest-autopilot/SKILL.md" \
+        "$STAGING_PATH/Contents/Resources/AgentSkills/cleannest-autopilot/SKILL.md"
+fi
 echo "    已打包宇宙黑洞 1600p 10-bit HEVC 母片 (${COSMIC_PLATE_BYTES} 字节)"
 
 STAGING_APP_ENTITLEMENTS="$ENTITLEMENTS_PATH"
@@ -393,10 +410,15 @@ sign_thermal_helper() {
         "$STAGING_PATH/Contents/Helpers/$THERMAL_HELPER_NAME"
 }
 
+sign_mcp_helper() {
+    codesign --force "$@" --identifier "$MCP_BUNDLE_IDENTIFIER" --sign "$SIGN_IDENTITY" \
+        "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
+}
+
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
     sign_thermal_helper
     codesign --force --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
-    codesign --force --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
+    sign_mcp_helper
     codesign --force --sign "$SIGN_IDENTITY" \
         "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app"
     codesign --force --sign "$SIGN_IDENTITY" \
@@ -412,7 +434,7 @@ elif [[ "$SIGN_IDENTITY" == "$PREFERRED_SIGNING_IDENTITY" ]]; then
     fi
     sign_thermal_helper --options runtime --timestamp=none
     codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
-    codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
+    sign_mcp_helper --options runtime --timestamp=none
     codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" \
         "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app"
     codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" \
@@ -428,7 +450,7 @@ else
     fi
     sign_thermal_helper --options runtime --timestamp
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
-    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
+    sign_mcp_helper --options runtime --timestamp
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" \
         "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app"
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" \
@@ -446,6 +468,7 @@ fi
 codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/Helpers/$THERMAL_HELPER_NAME"
 codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
 codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
+verify_mcp_signing_identifier "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
 codesign --verify --strict --verbose=2 \
     "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app"
 codesign --verify --strict --verbose=2 \
@@ -473,6 +496,7 @@ codesign --verify --strict --verbose=2 "$BUNDLE_PATH"
 codesign --verify --strict --verbose=2 "$THERMAL_HELPER_EXECUTABLE"
 codesign --verify --strict --verbose=2 "$CLI_EXECUTABLE"
 codesign --verify --strict --verbose=2 "$MCP_EXECUTABLE"
+verify_mcp_signing_identifier "$MCP_EXECUTABLE"
 codesign --verify --strict --verbose=2 "$LOGIN_ITEM_BUNDLE"
 codesign --verify --strict --verbose=2 "$SCANNER_BUNDLE"
 if [[ "$EMBED_WIDGETS" == "1" ]]; then

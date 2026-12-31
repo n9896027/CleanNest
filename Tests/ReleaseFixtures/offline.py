@@ -42,6 +42,7 @@ case "$tool" in
     exit 0 ;;
   pgrep) exit 1 ;;
   codesign)
+    target="${!#}"
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --test-requirement)
@@ -56,6 +57,15 @@ case "$tool" in
       esac
       shift
     done
+    if [[ "$target" == *"/Contents/MacOS/CleanNestMCP" ]]; then
+      if [[ "$target" == *"/expanded/"* && "${TAMPER_PKG_MCP_ID-}" == 1 ]]; then
+        echo 'Identifier=CleanNestMCP' >&2
+      elif [[ "$target" != *"/expanded/"* && "${BAD_MCP_IDENTIFIER-}" == 1 ]]; then
+        echo 'Identifier=CleanNestMCP' >&2
+      else
+        echo 'Identifier=com.zone.cleannest.mcp' >&2
+      fi
+    fi
     echo 'Authority=Developer ID Application: Fixture' ;;
   security)
     # Model each command separately. A second echo after grep -q has
@@ -95,7 +105,12 @@ EOF
       chmod 0644 "$3/CleanNest.pkg/Scripts/common.sh"
       chmod 0755 "$3/CleanNest.pkg/Scripts/preinstall" "$3/CleanNest.pkg/Scripts/postinstall"
       if [[ "$1" == --expand-full ]]; then
-        mkdir -p "$3/CleanNest.pkg/Payload/CleanNest.app/Contents/Resources"
+        mkdir -p "$3/CleanNest.pkg/Payload/CleanNest.app/Contents/Resources" \
+          "$3/CleanNest.pkg/Payload/CleanNest.app/Contents/MacOS"
+        if [[ "${DROP_PKG_MCP-}" != 1 ]]; then
+          printf '#!/bin/sh\nexit 0\n' > "$3/CleanNest.pkg/Payload/CleanNest.app/Contents/MacOS/CleanNestMCP"
+          chmod +x "$3/CleanNest.pkg/Payload/CleanNest.app/Contents/MacOS/CleanNestMCP"
+        fi
         if [[ "${DROP_PKG_METALLIB-}" != 1 ]]; then
           if [[ "${TAMPER_PKG_METALLIB-}" == target ]]; then
             printf 'MTLB-fixture-macos27\n' > "$3/CleanNest.pkg/Payload/CleanNest.app/Contents/Resources/CNShaders.metallib"
@@ -526,6 +541,13 @@ class Fixture:
             check("PlatformMajor" in out or "头信息" in out or "Metal" in out, out)
             out = self.run(VERIFY, TAMPER_PKG_METALLIB=tamper, ok=False)
             check("PlatformMajor" in out or "CNShaders.metallib" in out, out)
+        # CleanNestMCP Identifier symmetry across .app and expanded .pkg payload must fail closed.
+        out = self.run(VERIFY, BAD_MCP_IDENTIFIER="1", ok=False)
+        check("Identifier must equal com.zone.cleannest.mcp" in out, out)
+        out = self.run(VERIFY, DROP_PKG_MCP="1", ok=False)
+        check("missing CleanNestMCP executable" in out, out)
+        out = self.run(VERIFY, TAMPER_PKG_MCP_ID="1", ok=False)
+        check("Identifier must equal com.zone.cleannest.mcp" in out, out)
 
 
 if __name__ == "__main__":

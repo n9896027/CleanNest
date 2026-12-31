@@ -2315,6 +2315,7 @@ private func providerTint(_ provider: AgentWorkspaceProvider) -> Color {
     case .cursor: return Color(red: 0.34, green: 0.62, blue: 0.98).cosmicWarm(Color(red: 0.980, green: 0.740, blue: 0.529))
     case .windsurf: return CNTheme.mint
     case .t3Code: return CNTheme.mint
+    case .orca: return CNTheme.cyan
     }
 }
 

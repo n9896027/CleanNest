@@ -852,6 +852,22 @@ final class AppStore: ObservableObject {
 
     // MARK: - Pro Cockpit State & Services
     let proLicenseGate: ProLicenseGate
+    @Published var pendingAgentOptimizationPlans: [PendingAgentOptimizationPlan] = []
+    @Published var activeAgentApprovalPlanID: String?
+    @Published var agentAutopilotActionInFlight: Bool = false
+    @Published var deferredCleanupQueueItems: [DeferredCleanupQueueItem] = []
+    @Published var proPreferenceLedger: ProPreferenceLedger = ProPreferenceLedger()
+    @Published var agentAutopilotSkillStatuses: [AgentAutopilotSkillTargetStatus] = []
+    @Published var agentAutopilotBrokerRunning: Bool = false
+    @Published var agentAutopilotMessage: String?
+    @Published var agentAutopilotMessageIsWarning: Bool = false
+    var dismissedAgentApprovalPlanIDs: Set<String> = []
+    var agentAutopilotPreferenceStore: ProPreferenceLedgerStore?
+    var agentAutopilotDeferredQueue: DeferredCleanupQueueService?
+    var agentAutopilotPlanStore: PendingAgentOptimizationPlanStore?
+    var agentAutopilotEngine: ProAutopilotExecutionEngine?
+    var agentAutopilotBroker: ProAutopilotIPCBrokerServer?
+    var agentAutopilotObservers: [NSObjectProtocol] = []
     let proValueLedgerStore = ProValueLedgerStore()
     let proTurboCoordinator = LLMTurboCoordinator()
     let proModelCoWDeduplicator = APFSModelCoWDeduplicator()
@@ -1235,6 +1251,9 @@ final class AppStore: ObservableObject {
                     self.syncActiveWriteOperationLock()
                     self.presentDeferredUpdatePromptIfIdle()
                 }
+        }
+        if !demoMode && startBackgroundTasks && !CleanNestLaunchContext.isSnapshotOrDemoRun {
+            startAgentAutopilotServices()
         }
         if startBackgroundTasks {
             bootstrapTask = Task { [weak self] in

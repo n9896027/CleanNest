@@ -382,6 +382,42 @@ public struct CleanupScanner: Sendable {
                 }
             }
 
+            // Scan installed Homebrew download archives (idle >= 24h) that the
+            // top-level 7-day Homebrew cache rule would otherwise miss.
+            let homebrewCacheRoot = homeDirectory
+                .appendingPathComponent("Library/Caches/Homebrew", isDirectory: true)
+                .standardizedFileURL
+            let brewDownloads = PackageStoreStorageInspector.inspectHomebrewDownloads(
+                cacheDirectory: homebrewCacheRoot,
+                now: now
+            )
+            if !brewDownloads.reclaimablePaths.isEmpty {
+                let existingPaths = Set(candidates.map { $0.url.standardizedFileURL.path })
+                let downloadsParent = homebrewCacheRoot
+                    .appendingPathComponent("downloads", isDirectory: true)
+                    .standardizedFileURL.path
+                let downloadsAlreadyCovered = existingPaths.contains(downloadsParent)
+                if !downloadsAlreadyCovered {
+                    for path in brewDownloads.reclaimablePaths where !existingPaths.contains(path) {
+                        let url = URL(fileURLWithPath: path, isDirectory: false)
+                        let metrics = FileTree.metrics(of: url, includeLatestModificationDate: false)
+                        guard metrics.allocatedBytes > 0 else { continue }
+                        let mod = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                        candidates.append(
+                            CleanupCandidate(
+                                name: url.lastPathComponent,
+                                url: url,
+                                kind: .packageManager,
+                                allocatedBytes: metrics.allocatedBytes,
+                                modifiedAt: mod,
+                                isRecommended: true,
+                                detail: "Homebrew 已安装软件遗留的下载归档（静置 ≥ 24 小时），移入废纸篓不影响已装软件"
+                            )
+                        )
+                    }
+                }
+            }
+
             // Structured manual-review scan for ~/Library/Developer/Xcode/Archives (.xcarchive).
             let archivesRoot = homeDirectory
                 .appendingPathComponent("Library/Developer/Xcode/Archives", isDirectory: true)
@@ -1293,7 +1329,7 @@ public struct ProjectArtifactScanner: Sendable {
         return path == canonicalBound || path.hasPrefix(canonicalBound + "/")
     }
 
-    static func locateGitRepository(
+    public static func locateGitRepository(
         for projectRoot: URL,
         boundedBy workspaceRoot: URL
     ) -> (repoRoot: URL?, isWorktree: Bool) {

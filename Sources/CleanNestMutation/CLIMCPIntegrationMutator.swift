@@ -116,7 +116,7 @@ public struct CLIMCPIntegrationMutator: Sendable {
 
         let updatedData: Data
         switch preview.client {
-        case .claudeDesktop, .cursor, .windsurf, .claudeCode, .geminiCLI:
+        case .claudeDesktop, .cursor, .windsurf, .claudeCode, .geminiCLI, .antigravity, .orca:
             updatedData = try Self.updatedJSONData(
                 existingURL: currentlyExists ? configURL : nil,
                 action: preview.action,
@@ -125,6 +125,13 @@ public struct CLIMCPIntegrationMutator: Sendable {
             )
         case .zed:
             updatedData = try Self.updatedZedJSONData(
+                existingURL: currentlyExists ? configURL : nil,
+                action: preview.action,
+                executablePath: preview.targetExecutablePath,
+                displayPath: preview.configDisplayPath
+            )
+        case .openCode:
+            updatedData = try Self.updatedOpenCodeJSONData(
                 existingURL: currentlyExists ? configURL : nil,
                 action: preview.action,
                 executablePath: preview.targetExecutablePath,
@@ -269,6 +276,58 @@ public struct CLIMCPIntegrationMutator: Sendable {
                 rootDict["context_servers"] = [String: Any]()
             } else {
                 rootDict["context_servers"] = servers
+            }
+        }
+
+        var formatted = try JSONSerialization.data(
+            withJSONObject: rootDict,
+            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        )
+        formatted.append(0x0A)
+        return formatted
+    }
+
+    private static func updatedOpenCodeJSONData(
+        existingURL: URL?,
+        action: MCPConfigChangeAction,
+        executablePath: String,
+        displayPath: String
+    ) throws -> Data {
+        var rootDict: [String: Any] = [:]
+        if let existingURL {
+            let raw = try Data(contentsOf: existingURL)
+            if !raw.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) {
+                guard let parsed = try? JSONSerialization.jsonObject(with: raw, options: []),
+                      let dict = parsed as? [String: Any] else {
+                    throw CLIMCPIntegrationError.malformedExistingConfiguration(
+                        "\(displayPath) 含 JSONC 注释或非标准 JSON，为保护你的原配置已拒绝自动改写。"
+                    )
+                }
+                rootDict = dict
+            }
+        }
+
+        if let rawServers = rootDict["mcp"], !(rawServers is [String: Any]) {
+            throw CLIMCPIntegrationError.malformedExistingConfiguration(
+                "\(displayPath) 中的 mcp 字段不是对象，已拒绝写入。"
+            )
+        }
+
+        var servers = (rootDict["mcp"] as? [String: Any]) ?? [:]
+        switch action {
+        case .installOrUpdate:
+            servers["cleannest"] = [
+                "type": "local",
+                "command": [executablePath],
+                "enabled": true
+            ]
+            rootDict["mcp"] = servers
+        case .remove:
+            servers.removeValue(forKey: "cleannest")
+            if servers.isEmpty && rootDict.keys.count == 1 && rootDict["mcp"] != nil {
+                rootDict["mcp"] = [String: Any]()
+            } else {
+                rootDict["mcp"] = servers
             }
         }
 

@@ -45,16 +45,33 @@ public struct LocalModelCacheReview: Codable, Equatable, Sendable {
     }
 
     public let orphanedHubBlobs: [Item]
+    public let staleRevisionHubBlobs: [Item]
     public let retiredKVDirectories: [Item]
     public let duplicateFamilies: [DuplicateFamily]
     public let protectedBytes: Int64
 
-    public init(orphanedHubBlobs: [Item], retiredKVDirectories: [Item],
+    public init(orphanedHubBlobs: [Item], staleRevisionHubBlobs: [Item] = [], retiredKVDirectories: [Item],
                 duplicateFamilies: [DuplicateFamily], protectedBytes: Int64) {
         self.orphanedHubBlobs = orphanedHubBlobs
+        self.staleRevisionHubBlobs = staleRevisionHubBlobs
         self.retiredKVDirectories = retiredKVDirectories
         self.duplicateFamilies = duplicateFamilies
         self.protectedBytes = max(0, protectedBytes)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case orphanedHubBlobs, staleRevisionHubBlobs, retiredKVDirectories, duplicateFamilies, protectedBytes
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            orphanedHubBlobs: try c.decode([Item].self, forKey: .orphanedHubBlobs),
+            staleRevisionHubBlobs: try c.decodeIfPresent([Item].self, forKey: .staleRevisionHubBlobs) ?? [],
+            retiredKVDirectories: try c.decode([Item].self, forKey: .retiredKVDirectories),
+            duplicateFamilies: try c.decode([DuplicateFamily].self, forKey: .duplicateFamilies),
+            protectedBytes: try c.decode(Int64.self, forKey: .protectedBytes)
+        )
     }
 
     static func families(_ entries: [LocalModelStorageEntry]) -> [DuplicateFamily] {

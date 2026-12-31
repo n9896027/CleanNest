@@ -524,6 +524,7 @@ public struct LocalModelStorageInspector: Sendable {
         var bytes: [StorageFileID: Int64] = [:]
         var membership: [String: Set<StorageFileID>] = [:]
         var hubOrphans: [StorageFileID: LocalModelCacheReview.Item] = [:]
+        var staleHubBlobs: [StorageFileID: LocalModelCacheReview.Item] = [:]
     }
 
     private struct PhysicalFileRecord {
@@ -718,6 +719,8 @@ public struct LocalModelStorageInspector: Sendable {
             configuredModelPath: configuredModelPath,
             configuredServiceModelID: configuredServiceModelID,
             configReports: configReports,
+            openFilePaths: openFilePaths,
+            now: now,
             visitedEntries: &visitedEntries,
             inventory: &inventory,
             issues: &issues
@@ -779,8 +782,13 @@ public struct LocalModelStorageInspector: Sendable {
         let orphans = inventory.hubOrphans.compactMap { id, item in
             protectedIDs.contains(id) ? nil : item
         }.sorted { $0.displayLocation < $1.displayLocation }
+        let staleBlobs = inventory.staleHubBlobs.compactMap { id, item in
+            protectedIDs.contains(id) ? nil : item
+        }.sorted { $0.displayLocation < $1.displayLocation }
         let review = LocalModelCacheReview(
-            orphanedHubBlobs: orphans, retiredKVDirectories: retired,
+            orphanedHubBlobs: orphans,
+            staleRevisionHubBlobs: staleBlobs,
+            retiredKVDirectories: retired,
             duplicateFamilies: LocalModelCacheReview.families(entries),
             protectedBytes: protectedIDs.reduce(0) { $0 + (inventory.bytes[$1] ?? 0) }
         )
@@ -842,7 +850,7 @@ public struct LocalModelStorageInspector: Sendable {
     ) -> [LocalModelCacheReview.Item] {
         guard IdleStorageProbe.validRoot(root),
               let names = try? FileManager.default.contentsOfDirectory(atPath: root.path) else { return [] }
-        let cutoff = now.addingTimeInterval(-30 * 86400)
+        let cutoff = now.addingTimeInterval(-24 * 3_600)
         var remaining = maximumVisitedEntries
         var results: [LocalModelCacheReview.Item] = []
         for name in names.sorted() where (8...128).contains(name.count) && name.allSatisfy(\.isHexDigit) {
@@ -1122,6 +1130,8 @@ public struct LocalModelStorageInspector: Sendable {
         configuredModelPath: String,
         configuredServiceModelID: String,
         configReports: [ModelConfigurationReferenceReport],
+        openFilePaths: [String],
+        now: Date,
         visitedEntries: inout Int,
         inventory: inout Inventory,
         issues: inout [LocalModelStorageIssue]
@@ -1148,6 +1158,10 @@ public struct LocalModelStorageInspector: Sendable {
             return []
         }
 
+        let normalizedOpenPaths = Set(openFilePaths.map { CleanNestPath.fastNormalized($0) })
+        let staleRevisionCutoff = now.addingTimeInterval(-14 * 86_400)
+        let incompleteCutoff = now.addingTimeInterval(-24 * 3_600)
+
         var results: [LocalModelStorageEntry] = []
         for repoURL in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             let folderName = repoURL.lastPathComponent
@@ -1165,17 +1179,49 @@ public struct LocalModelStorageInspector: Sendable {
             var complete = graph.complete
             var sawGGUF = graph.hasGGUF
             var unreferenced: [StorageFileID: LocalModelCacheReview.Item] = [:]
+            var staleRevisionExclusive: [StorageFileID: LocalModelCacheReview.Item] = [:]
+            let hasActiveRef = !graph.activeRevisions.isEmpty && !graph.activeReferenced.isEmpty
             for name in graph.files.keys.sorted() {
                 let fileURL = repoURL.appendingPathComponent(name, isDirectory: false)
                 guard let record = Self.regularFileRecord(at: fileURL, expectedDevice: homeDevice),
                       record.identity == graph.files[name] else { complete = false; continue }
                 repoInodes[record.identity] = record.allocatedBytes
                 inventory.bytes[record.identity] = record.allocatedBytes
-                if name.hasPrefix("blobs/"), !graph.referenced.contains(record.identity),
-                   !name.hasSuffix(".incomplete"), IdleStorageProbe.info(fileURL)?.st_nlink == 1 {
-                    unreferenced[record.identity] = .init(
-                        displayLocation: redact(fileURL.path, home: home), allocatedBytes: record.allocatedBytes
-                    )
+                if name.hasPrefix("blobs/") {
+                    let normalizedBlobPath = CleanNestPath.fastNormalized(fileURL.path)
+                    let isOpen = normalizedOpenPaths.contains(normalizedBlobPath)
+                    let rawStat = IdleStorageProbe.info(fileURL)
+                    let isExclusiveLink = rawStat?.st_nlink == 1
+                    let lastTouch: Date? = rawStat.map { st in
+                        let mtime = Date(
+                            timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec)
+                                + TimeInterval(st.st_mtimespec.tv_nsec) / 1_000_000_000
+                        )
+                        let atime = Date(
+                            timeIntervalSince1970: TimeInterval(st.st_atimespec.tv_sec)
+                                + TimeInterval(st.st_atimespec.tv_nsec) / 1_000_000_000
+                        )
+                        return max(mtime, atime)
+                    } ?? record.modifiedAt
+                    if !isOpen, isExclusiveLink {
+                        if !graph.referenced.contains(record.identity) {
+                            let isIncomplete = name.hasSuffix(".incomplete")
+                            if !isIncomplete || (lastTouch.map { $0 <= incompleteCutoff } ?? false) {
+                                unreferenced[record.identity] = .init(
+                                    displayLocation: redact(fileURL.path, home: home),
+                                    allocatedBytes: record.allocatedBytes
+                                )
+                            }
+                        } else if hasActiveRef,
+                                  !graph.activeReferenced.contains(record.identity),
+                                  let lastTouch,
+                                  lastTouch <= staleRevisionCutoff {
+                            staleRevisionExclusive[record.identity] = .init(
+                                displayLocation: redact(fileURL.path, home: home),
+                                allocatedBytes: record.allocatedBytes
+                            )
+                        }
+                    }
                 }
                 if fileURL.pathExtension.lowercased() == "gguf" { sawGGUF = true }
                 if let mod = record.modifiedAt, latestModified == nil || mod > latestModified! {
@@ -1202,6 +1248,7 @@ public struct LocalModelStorageInspector: Sendable {
             )
             if complete {
                 inventory.hubOrphans.merge(unreferenced) { first, _ in first }
+                inventory.staleHubBlobs.merge(staleRevisionExclusive) { first, _ in first }
             } else {
                 let detail = CoreText.format("快照引用不完整，已暂停孤立文件建议")
                 issues.append(.init(displayLocation: redact(repoURL.path, home: home), message: detail))

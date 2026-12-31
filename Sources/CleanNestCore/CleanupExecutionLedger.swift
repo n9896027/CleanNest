@@ -485,6 +485,7 @@ public struct CleanupRestoreService: Sendable {
     public let trashDirectory: URL
     public let optedInWorkspaceRoots: [URL]
     public let allowedBrokenSymlinkDirectories: [URL]?
+    public let customDarwinUserRoot: URL?
     private let mover: Mover
 
     public init(
@@ -492,6 +493,7 @@ public struct CleanupRestoreService: Sendable {
         trashDirectory: URL? = nil,
         optedInWorkspaceRoots: [URL] = [],
         allowedBrokenSymlinkDirectories: [URL]? = nil,
+        customDarwinUserRoot: URL? = nil,
         mover: @escaping Mover = { source, destination in
             try FileManager.default.moveItem(at: source, to: destination)
         }
@@ -501,6 +503,7 @@ public struct CleanupRestoreService: Sendable {
             .standardizedFileURL
         self.optedInWorkspaceRoots = optedInWorkspaceRoots.map(\.standardizedFileURL)
         self.allowedBrokenSymlinkDirectories = allowedBrokenSymlinkDirectories?.map(\.standardizedFileURL)
+        self.customDarwinUserRoot = customDarwinUserRoot?.standardizedFileURL
         self.mover = mover
     }
 
@@ -643,6 +646,17 @@ public struct CleanupRestoreService: Sendable {
                 parent,
                 allowedDirectories: allowedBrokenSymlinkDirectories
            ) {
+            return
+        }
+
+        // Strict Pro Autopilot controlled domain restore branches (code_sign_clone,
+        // MLX KV cache, HF orphan blobs, dormant model weights, package store orphans,
+        // cold agent sessions, stale worktree artifacts, and container virtual disks).
+        if policy.isValidProAutopilotRestoreDestination(
+            source,
+            trashItem: trashItem,
+            customDarwinUserRoot: customDarwinUserRoot
+        ) {
             return
         }
 

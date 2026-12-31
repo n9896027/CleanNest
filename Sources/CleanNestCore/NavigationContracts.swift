@@ -814,7 +814,19 @@ public enum NavigationRouteResolver {
                 route = resolve(legacySurface: .settings, settingsSection: .general, origin: .snapshotCapture)
             }
         } else if surface == .proCockpit {
-            if let proTab, let parsedRoute = resolve(proTabRawValue: proTab, origin: .snapshotCapture) {
+            if normalizedPage == "agent-approval" || normalizedPage == "agent_approval"
+                || normalizedPage == "agent-autopilot" || normalizedPage == "agent_autopilot" {
+                route = NavigationRoute(
+                    destination: .proWorkbench,
+                    segment: .pro(.automation),
+                    focus: .scrollAnchor(resolvedScrollTarget ?? "agent-autopilot-panel"),
+                    origin: .snapshotCapture
+                )
+                resolvedProSegment = .automation
+                if resolvedScrollTarget == nil {
+                    resolvedScrollTarget = "agent-autopilot-panel"
+                }
+            } else if let proTab, let parsedRoute = resolve(proTabRawValue: proTab, origin: .snapshotCapture) {
                 route = parsedRoute
                 if case .pro(let seg) = parsedRoute.segment {
                     resolvedProSegment = seg
@@ -994,7 +1006,8 @@ public enum NavigationRouteResolver {
         case "evolution", "learning": return .learning
         case "activity", "history", "recovery": return .activity
         case "widgets", "desktopwidgets", "desktop-widgets", "desktop_widgets": return .desktopWidgets
-        case "pro", "procockpit", "pro_cockpit", "pro-cockpit": return .proCockpit
+        case "pro", "procockpit", "pro_cockpit", "pro-cockpit",
+             "agent-approval", "agent_approval", "agent-autopilot", "agent_autopilot": return .proCockpit
         case "settings": return .settings
         default: return nil
         }

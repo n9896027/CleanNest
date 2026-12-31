@@ -120,6 +120,31 @@ public enum CleanNestDataPaths {
             .appendingPathComponent("turbo-session-journal.json", isDirectory: false)
     }
 
+    public static func autopilotIPCDirectory(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("ipc", isDirectory: true)
+    }
+
+    public static func autopilotIPCSocket(fileManager: FileManager = .default) -> URL {
+        autopilotIPCDirectory(fileManager: fileManager)
+            .appendingPathComponent("autopilot.sock", isDirectory: false)
+    }
+
+    public static func deferredCleanupQueue(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("deferred-cleanup-queue.json", isDirectory: false)
+    }
+
+    public static func proPreferenceLedger(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("pro-preference-ledger.json", isDirectory: false)
+    }
+
+    public static func pendingAgentOptimizationPlans(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("pending-agent-plans.json", isDirectory: false)
+    }
+
     public static func modelCoWDedupLedger(fileManager: FileManager = .default) -> URL {
         applicationSupportDirectory(fileManager: fileManager)
             .appendingPathComponent("model-cow-dedup-ledger.json", isDirectory: false)

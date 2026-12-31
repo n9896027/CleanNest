@@ -130,6 +130,7 @@ struct ProAutopilotGuardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            AgentAutopilotControlPanelView()
             autopilotStatusLeadCard
             autopilotPolicyCard
             recentRunsCard

@@ -7,6 +7,9 @@ struct HuggingFaceSnapshotGraph {
     private(set) var files: [String: StorageFileID] = [:]
     private(set) var snapshots: [String] = []
     private(set) var referenced = Set<StorageFileID>()
+    private(set) var activeRevisions = Set<String>()
+    private(set) var activeReferenced = Set<StorageFileID>()
+    private(set) var blobsByRevision: [String: Set<StorageFileID>] = [:]
     private(set) var complete = true
     private(set) var hasGGUF = false
     private(set) var configuration: URL?
@@ -27,6 +30,20 @@ struct HuggingFaceSnapshotGraph {
                 }
             case S_IFREG:
                 files[name] = StorageFileID(info)
+                if name.hasPrefix("refs/"), info.st_size > 0, info.st_size <= 256 {
+                    let fd = Darwin.open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+                    if fd >= 0 {
+                        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                        if let data = try? handle.read(upToCount: 256),
+                           let text = String(data: data, encoding: .utf8) {
+                            let rev = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !rev.isEmpty, !rev.contains("/"), rev.count <= 128 {
+                                activeRevisions.insert(rev)
+                            }
+                        }
+                        try? handle.close()
+                    }
+                }
             case S_IFLNK:
                 guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)
                 else { complete = false; return .skip }
@@ -45,8 +62,16 @@ struct HuggingFaceSnapshotGraph {
                 continue
             }
             referenced.insert(identity)
+            let parts = name.split(separator: "/")
+            if parts.count >= 2 {
+                let rev = String(parts[1])
+                blobsByRevision[rev, default: []].insert(identity)
+                if activeRevisions.contains(rev) {
+                    activeReferenced.insert(identity)
+                }
+            }
             if name.lowercased().hasSuffix(".gguf") { hasGGUF = true }
-            if name.hasSuffix("/config.json"), name.split(separator: "/").count == 3, configuration == nil {
+            if name.hasSuffix("/config.json"), parts.count == 3, configuration == nil {
                 configuration = root.appendingPathComponent(destination, isDirectory: false)
             }
         }

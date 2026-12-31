@@ -488,8 +488,24 @@ public enum SpaceSavingAdvisor {
         shortDateFormatter.locale = Locale(identifier: "en_US_POSIX")
         shortDateFormatter.dateFormat = "yyyy-MM-dd"
 
+        let protectedToolchainPaths: [String] = (storageSlimming?.revisions ?? [])
+            .filter { $0.disposition == .active || $0.disposition == .keepLatest }
+            .map { $0.directory.standardizedFileURL.path }
+
+        let isProtectedToolchainCandidate: (CleanupCandidate) -> Bool = { candidate in
+            guard !protectedToolchainPaths.isEmpty else { return false }
+            let path = candidate.url.standardizedFileURL.path
+            return protectedToolchainPaths.contains { protectedPath in
+                path == protectedPath
+                    || path.hasPrefix(protectedPath + "/")
+                    || protectedPath.hasPrefix(path + "/")
+            }
+        }
+
+        let effectiveCleanupCandidates = cleanupCandidates.filter { !isProtectedToolchainCandidate($0) }
+
         // 1. Cleanup candidates (split strictly into recommended vs manual review, deduplicating nested build caches)
-        let recommendedCleanup = cleanupCandidates.filter(\.isRecommended)
+        let recommendedCleanup = effectiveCleanupCandidates.filter(\.isRecommended)
         let recommendedCleanupPaths = recommendedCleanup.map { $0.url.standardizedFileURL.path }
         let recommendedCleanupBytes = recommendedCleanup.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
         if !recommendedCleanup.isEmpty, recommendedCleanupBytes > 0 {
@@ -515,7 +531,7 @@ public enum SpaceSavingAdvisor {
                 cachePath == recPath || cachePath.hasPrefix(recPath + "/") || recPath.hasPrefix(cachePath + "/")
             }
         }
-        let allReviewCleanup = cleanupCandidates.filter { !$0.isRecommended }
+        let allReviewCleanup = effectiveCleanupCandidates.filter { !$0.isRecommended }
         let dormantProjectArtifacts = allReviewCleanup.filter {
             $0.kind == .projectArtifact && $0.projectArtifactEvidence?.activityTier == .dormant
         }
@@ -541,13 +557,20 @@ public enum SpaceSavingAdvisor {
         let reviewCleanupBytes = deduplicatedReviewBytes(reviewCleanup)
         if !reviewCleanup.isEmpty, reviewCleanupBytes >= 50_000_000 {
             reviewableAssetBytes += reviewCleanupBytes
+            let bytesByKind = Dictionary(grouping: reviewCleanup, by: \.kind)
+                .mapValues { $0.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) } }
+            let dominantKind = bytesByKind.max { lhs, rhs in
+                if lhs.value != rhs.value { return lhs.value < rhs.value }
+                return lhs.key.rawValue > rhs.key.rawValue
+            }?.key
+            let reviewCopy = Self.reviewCleanupPresentation(for: dominantKind)
             recommendations.append(
                 SpaceSavingRecommendation(
                     id: "cleanup-review",
                     tier: .reviewableAssets,
                     badge: "REVIEW",
-                    title: "复核下载目录安装包、归档与重复文件",
-                    summary: "含下载目录旧 .dmg/.pkg 安装包、Xcode 打包归档或重复文件，确认后再移入废纸篓。",
+                    title: reviewCopy.recommendationTitle,
+                    summary: reviewCopy.recommendationSummary,
                     estimatedBytes: reviewCleanupBytes,
                     itemCount: reviewCleanup.count,
                     actionTitle: "逐项复核",
@@ -559,13 +582,13 @@ public enum SpaceSavingAdvisor {
                 SpaceSavingHeavyDecisionItem(
                     id: "heavy-review-cleanup",
                     kind: .reviewDownloadsAndArchives(count: reviewCleanup.count),
-                    title: "下载目录旧安装包、归档与重复文件",
+                    title: reviewCopy.decisionTitle,
                     allocatedBytes: reviewCleanupBytes,
                     statusTag: CoreText.format("%@ 个待确认大文件", "\(reviewCleanup.count)"),
                     isActiveOrLocked: false,
-                    whatIsIt: "以前下载软件留下的安装包（.dmg / .pkg / .zip）、历史打包归档或重复文件。",
-                    memoryClue: sampleNames.isEmpty ? "位于下载目录与开发归档中" : CoreText.format("体积最大项：%@", "\(sampleNames.joined(separator: "、"))"),
-                    deletionImpact: "软件装好后安装包即可删除；建议打开清单扫一眼再移入废纸篓。",
+                    whatIsIt: reviewCopy.whatIsIt,
+                    memoryClue: sampleNames.isEmpty ? reviewCopy.fallbackClue : CoreText.format("体积最大项：%@", "\(sampleNames.joined(separator: "、"))"),
+                    deletionImpact: reviewCopy.deletionImpact,
                     primaryActionTitle: "打开清单勾选清理"
                 )
             )
@@ -792,8 +815,68 @@ public enum SpaceSavingAdvisor {
         let readyTools = (nativeTools?.entries ?? []).filter {
             $0.state == .ready && $0.supportsNativeCleanup && $0.tool != .xcodeSimulator
         }
-        if !readyTools.isEmpty {
-            let names = readyTools.map(\.tool.displayName).joined(separator: " / ")
+        var measuredPackageStoreBytes: Int64 = 0
+        var packageStoreLabels: [String] = []
+        var packageStoreItemCount = 0
+        var measuredTools = Set<NativeDeveloperStorageTool>()
+        for entry in readyTools {
+            if entry.estimatedReclaimableBytes > 0 {
+                let overlappedWithCleanup: Bool
+                if entry.tool == .homebrew {
+                    overlappedWithCleanup = recommendedCleanupPaths.contains {
+                        $0.contains("/Library/Caches/Homebrew")
+                    }
+                } else {
+                    overlappedWithCleanup = false
+                }
+                if !overlappedWithCleanup {
+                    measuredPackageStoreBytes += entry.estimatedReclaimableBytes
+                    measuredTools.insert(entry.tool)
+                }
+            }
+            if !packageStoreLabels.contains(entry.tool.displayName) {
+                packageStoreLabels.append(entry.tool.displayName)
+            }
+            packageStoreItemCount += 1
+        }
+        if let homeDirectory {
+            if !measuredTools.contains(.uv) {
+                let uvRoot = homeDirectory.appendingPathComponent(".cache/uv", isDirectory: true)
+                let uvBreakdown = PackageStoreStorageInspector.inspectUVCache(root: uvRoot)
+                if uvBreakdown.reclaimableBytes > 0 {
+                    measuredPackageStoreBytes += uvBreakdown.reclaimableBytes
+                    if !packageStoreLabels.contains(NativeDeveloperStorageTool.uv.displayName) {
+                        packageStoreLabels.append(NativeDeveloperStorageTool.uv.displayName)
+                    }
+                    packageStoreItemCount += 1
+                }
+            }
+            if !measuredTools.contains(.pnpm) {
+                let pnpmRoots = [
+                    homeDirectory.appendingPathComponent("Library/pnpm/store", isDirectory: true),
+                    homeDirectory.appendingPathComponent(".local/share/pnpm/store", isDirectory: true)
+                ]
+                var pnpmAdded = false
+                for pnpmRoot in pnpmRoots {
+                    let pnpmBreakdown = PackageStoreStorageInspector.inspectPNPMStore(root: pnpmRoot)
+                    if pnpmBreakdown.reclaimableBytes > 0 {
+                        measuredPackageStoreBytes += pnpmBreakdown.reclaimableBytes
+                        pnpmAdded = true
+                    }
+                }
+                if pnpmAdded {
+                    if !packageStoreLabels.contains(NativeDeveloperStorageTool.pnpm.displayName) {
+                        packageStoreLabels.append(NativeDeveloperStorageTool.pnpm.displayName)
+                    }
+                    packageStoreItemCount += 1
+                }
+            }
+        }
+        if !readyTools.isEmpty || measuredPackageStoreBytes > 0 {
+            if measuredPackageStoreBytes > 0 {
+                safeImmediateBytes += measuredPackageStoreBytes
+            }
+            let names = packageStoreLabels.joined(separator: " / ")
             recommendations.append(
                 SpaceSavingRecommendation(
                     id: "native-dev-tools",
@@ -801,9 +884,9 @@ public enum SpaceSavingAdvisor {
                     badge: "BREW · CLI",
                     title: "清理包管理器历史旧安装包副本",
                     contextLabel: names,
-                    summary: "通过 Homebrew、uv、pnpm 官方清理命令删掉升级剩下的旧安装包缓存，不影响已装好的开发工具。",
-                    estimatedBytes: 0,
-                    itemCount: readyTools.count,
+                    summary: "已按硬链与安装清单区分在用共享块与孤立死缓存，可安全清理 Homebrew、uv、pnpm 悬空下载与旧包缓存，不影响已装好的开发工具。",
+                    estimatedBytes: measuredPackageStoreBytes,
+                    itemCount: max(1, packageStoreItemCount),
                     actionTitle: "查看详情",
                     destination: .developerNativeTools
                 )
@@ -847,9 +930,14 @@ public enum SpaceSavingAdvisor {
                             agentRegenerableCount += 1
                         }
                     } else if artifact.disposition == .review, !isCoveredByRecommendedCleanup {
-                        let reclaim = hasActiveOrRecentHold
-                            ? max(0, artifact.previewBytes)
-                            : (artifact.previewBytes > 0 ? artifact.previewBytes : artifact.allocatedBytes)
+                        let reclaim: Int64
+                        if artifact.kind == .activeSessions {
+                            reclaim = agentSnapshot.openFileProbeSucceeded ? max(0, artifact.coldSessionBytes) : 0
+                        } else {
+                            reclaim = hasActiveOrRecentHold
+                                ? max(0, artifact.previewBytes)
+                                : (artifact.previewBytes > 0 ? artifact.previewBytes : artifact.allocatedBytes)
+                        }
                         if reclaim > 0 {
                             agentReviewBytes += reclaim
                             agentReviewCount += 1
@@ -857,15 +945,36 @@ public enum SpaceSavingAdvisor {
                     }
 
                     // Surface high-value optional slimming items with plain-language explanations
-                    if artifact.allocatedBytes >= 50_000_000 {
+                    let optionalThresholdBytes: Int64 = artifact.kind == .activeSessions
+                        ? artifact.coldSessionBytes
+                        : artifact.allocatedBytes
+                    if optionalThresholdBytes >= 50_000_000 {
                         let idleDays = artifact.latestModificationDate.map {
                             max(0, Int(now.timeIntervalSince($0) / 86_400))
                         }
-                        let isLocked = !agentSnapshot.openFileProbeSucceeded
-                            || artifact.activeFileCount > 0
-                            || artifact.recentlyModifiedFileCount > 0
+                        let isLocked = artifact.kind == .activeSessions
+                            ? !agentSnapshot.openFileProbeSucceeded
+                            : (!agentSnapshot.openFileProbeSucceeded
+                                || artifact.activeFileCount > 0
+                                || artifact.recentlyModifiedFileCount > 0)
 
                         switch artifact.kind {
+                        case .activeSessions:
+                            let coldPaths = artifact.coldSessionPaths.isEmpty ? artifact.sourcePaths : artifact.coldSessionPaths
+                            optionalItems.append(
+                                AgentOptionalTrashItem(
+                                    id: artifact.id,
+                                    provider: agent.provider,
+                                    kind: .activeSessions,
+                                    title: CoreText.format("%@ 历史完结冷会话（%@ 个文件）", "\(agent.provider.displayName)", "\(artifact.coldSessionFileCount)"),
+                                    whatIsIt: "超过静置阈值且当前无进程打开的历史对话记录；正在进行的活跃会话已独立锁定保护。",
+                                    deletionImpact: "仅归档或清理历史冷会话，不会触碰近期活跃对话、账号凭据与技能配置。",
+                                    allocatedBytes: artifact.coldSessionBytes,
+                                    sourcePaths: coldPaths,
+                                    idleDays: idleDays,
+                                    isLockedByActivity: isLocked
+                                )
+                            )
                         case .virtualMachines:
                             optionalItems.append(
                                 AgentOptionalTrashItem(
@@ -999,6 +1108,62 @@ public enum SpaceSavingAdvisor {
                         destination: .localModels
                     )
                 )
+            }
+
+            if let cacheReview = modelLedger.cacheReview {
+                let retiredKVBytes = cacheReview.retiredKVDirectories.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+                if retiredKVBytes > 0 {
+                    safeImmediateBytes += retiredKVBytes
+                    recommendations.append(
+                        SpaceSavingRecommendation(
+                            id: "model-retired-kv-cache",
+                            tier: .safeRebuildable,
+                            badge: "MLX KV",
+                            title: "清理换模遗留的无主 MLX KV 缓存",
+                            summary: "已静置超过 24 小时、无进程占用且不再关联活跃模型的旧 KV 缓存目录，移入废纸篓不影响当前推理模型。",
+                            estimatedBytes: retiredKVBytes,
+                            itemCount: cacheReview.retiredKVDirectories.count,
+                            actionTitle: "查看模型缓存",
+                            destination: .localModels
+                        )
+                    )
+                }
+
+                let hfOrphanBytes = cacheReview.orphanedHubBlobs.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+                if hfOrphanBytes > 0 {
+                    safeImmediateBytes += hfOrphanBytes
+                    recommendations.append(
+                        SpaceSavingRecommendation(
+                            id: "model-hf-orphan-blobs",
+                            tier: .safeRebuildable,
+                            badge: "HF BLOB",
+                            title: "清理 Hugging Face 脱链孤儿权重块",
+                            summary: "未被任何 snapshots 软链引用且无进程占用的孤立 blob 或中断残留块，移入废纸篓不影响可用模型。",
+                            estimatedBytes: hfOrphanBytes,
+                            itemCount: cacheReview.orphanedHubBlobs.count,
+                            actionTitle: "查看模型缓存",
+                            destination: .localModels
+                        )
+                    )
+                }
+
+                let hfStaleRevBytes = cacheReview.staleRevisionHubBlobs.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+                if hfStaleRevBytes > 0 {
+                    reviewableAssetBytes += hfStaleRevBytes
+                    recommendations.append(
+                        SpaceSavingRecommendation(
+                            id: "model-hf-stale-revisions",
+                            tier: .reviewableAssets,
+                            badge: "HF REV",
+                            title: "复核 Hugging Face 旧修订独占缓存块",
+                            summary: "refs 已指向更新版本且旧修订独占的静置（≥14 天）权重块，确认无回滚需求后可移入废纸篓。",
+                            estimatedBytes: hfStaleRevBytes,
+                            itemCount: cacheReview.staleRevisionHubBlobs.count,
+                            actionTitle: "查看模型缓存",
+                            destination: .localModels
+                        )
+                    )
+                }
             }
 
             let resolvedActiveModels = ActiveLocalModelMatcher.descriptors(
@@ -1472,5 +1637,64 @@ public enum SpaceSavingAdvisor {
             storageSlimming: storageSlimming,
             isFastSummary: isFastSummary
         )
+    }
+
+    private struct ReviewCleanupPresentation {
+        let recommendationTitle: String
+        let recommendationSummary: String
+        let decisionTitle: String
+        let whatIsIt: String
+        let fallbackClue: String
+        let deletionImpact: String
+    }
+
+    private static func reviewCleanupPresentation(for dominantKind: CleanupKind?) -> ReviewCleanupPresentation {
+        switch dominantKind {
+        case .developer, .xcodeArchive:
+            return ReviewCleanupPresentation(
+                recommendationTitle: "复核开发工具缓存与 Xcode 历史归档",
+                recommendationSummary: "含 Xcode 历史归档、调试符号支持或开发工具缓存（活跃在用工具链已自动保护），确认后再移入废纸篓。",
+                decisionTitle: "开发工具缓存与历史打包归档",
+                whatIsIt: "Xcode 历史发布归档、设备调试符号或闲置开发工具缓存（正在使用的工具链版本已被自动排除）。",
+                fallbackClue: "位于 ~/Library/Developer 与开发缓存目录中",
+                deletionImpact: "历史归档与旧符号移除后不影响现有源码；需要时 Xcode 会重新生成或下载。"
+            )
+        case .packageManager:
+            return ReviewCleanupPresentation(
+                recommendationTitle: "复核包管理器历史下载缓存",
+                recommendationSummary: "含 npm、SwiftPM、Cargo、pip 或 Yarn 等包管理器静置下载缓存，确认后再移入废纸篓。",
+                decisionTitle: "包管理器历史下载缓存",
+                whatIsIt: "包管理器在安装依赖时留存的压缩包与注册表缓存，不含项目源码。",
+                fallbackClue: "位于本机包管理器缓存目录中",
+                deletionImpact: "清理不会卸载已安装依赖，下次安装同版本包时可重新拉取。"
+            )
+        case .logs:
+            return ReviewCleanupPresentation(
+                recommendationTitle: "复核历史大体积应用日志",
+                recommendationSummary: "含长期累积的旧应用与服务日志文件，确认无需排障后再移入废纸篓。",
+                decisionTitle: "历史大体积应用日志",
+                whatIsIt: "应用或后台服务长期写入的历史运行日志与诊断记录。",
+                fallbackClue: "位于 ~/Library/Logs 目录中",
+                deletionImpact: "移除历史日志不影响软件运行与个人数据，清空废纸篓前可随时还原。"
+            )
+        case .appCache, .leftover:
+            return ReviewCleanupPresentation(
+                recommendationTitle: "复核应用大体积缓存与卸载残留",
+                recommendationSummary: "含静置的应用缓存与潜在卸载残留文件，确认后再移入废纸篓。",
+                decisionTitle: "应用缓存与历史残留文件",
+                whatIsIt: "桌面软件在 Library/Caches 或相关目录留下的长期静置缓存文件。",
+                fallbackClue: "位于 ~/Library/Caches 目录中",
+                deletionImpact: "应用需要时会自动重建缓存；建议确认后再移入废纸篓。"
+            )
+        default:
+            return ReviewCleanupPresentation(
+                recommendationTitle: "复核下载目录安装包、归档与重复文件",
+                recommendationSummary: "含下载目录旧 .dmg/.pkg 安装包、Xcode 打包归档或重复文件，确认后再移入废纸篓。",
+                decisionTitle: "下载目录旧安装包、归档与重复文件",
+                whatIsIt: "以前下载软件留下的安装包（.dmg / .pkg / .zip）、历史打包归档或重复文件。",
+                fallbackClue: "位于下载目录与开发归档中",
+                deletionImpact: "软件装好后安装包即可删除；建议打开清单扫一眼再移入废纸篓。"
+            )
+        }
     }
 }

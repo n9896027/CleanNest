@@ -185,6 +185,19 @@ enum SnapshotCapture {
         if environment["CLEANNEST_SNAPSHOT_PRO_TAB"] == "model_vault" {
             store.selectedProSection = .modelVaultLens
         }
+        let normalizedRawPage = rawPage?.lowercased()
+        let wantsAgentApprovalSheet = normalizedRawPage == "agent-approval"
+            || normalizedRawPage == "agent_approval"
+            || environment["CLEANNEST_SNAPSHOT_AGENT_APPROVAL"] == "1"
+        let wantsAgentAutopilotPanel = normalizedRawPage == "agent-autopilot"
+            || normalizedRawPage == "agent_autopilot"
+        if isDemo && (wantsAgentApprovalSheet || wantsAgentAutopilotPanel) {
+            let demoPlan = AppStore.makeDemoPendingAgentOptimizationPlan()
+            store.pendingAgentOptimizationPlans = [demoPlan]
+            if wantsAgentApprovalSheet {
+                store.activeAgentApprovalPlanID = demoPlan.id
+            }
+        }
 
         let size = snapshotSize(environment: environment)
         let appearanceName: NSAppearance.Name =

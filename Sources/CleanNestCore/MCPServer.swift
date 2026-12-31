@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum JSONValue: Codable, Equatable, Sendable {
@@ -72,8 +73,38 @@ private struct MCPActivityRecord: Codable {
 
 public actor ReadOnlyMCPServer {
     public static let modernProtocolVersion = "2026-07-28"
-    public static let legacyProtocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26"]
+    public static let legacyProtocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+    public static let minimumSupportedLegacyVersion = "2024-11-05"
+    public static let defaultFallbackLegacyVersion = "2025-11-25"
+    public static let localModelsSnapshotTTL: TimeInterval = 15 * 60
+    public static let cleanupPreviewSnapshotTTL: TimeInterval = 15 * 60
+    public static let systemDataSnapshotTTL: TimeInterval = 60 * 60
+    public static let diskEvidenceSnapshotTTL: TimeInterval = 60 * 60
     public static let maximumMessageBytes = MCPBoundedLineBuffer.maximumLineBytes
+
+    public static func negotiateLegacyProtocolVersion(_ requested: String) -> String? {
+        if legacyProtocolVersions.contains(requested) {
+            return requested
+        }
+        guard isValidProtocolVersionDate(requested) else {
+            return nil
+        }
+        if requested < minimumSupportedLegacyVersion {
+            return minimumSupportedLegacyVersion
+        }
+        return defaultFallbackLegacyVersion
+    }
+
+    static func isValidProtocolVersionDate(_ value: String) -> Bool {
+        let bytes = Array(value.utf8)
+        guard bytes.count == 10, bytes[4] == 0x2D, bytes[7] == 0x2D else { return false }
+        for index in [0, 1, 2, 3, 5, 6, 8, 9] {
+            guard (0x30...0x39).contains(bytes[index]) else { return false }
+        }
+        let month = Int(bytes[5] - 0x30) * 10 + Int(bytes[6] - 0x30)
+        let day = Int(bytes[8] - 0x30) * 10 + Int(bytes[9] - 0x30)
+        return (1...12).contains(month) && (1...31).contains(day)
+    }
 
     public typealias AgentProcessTreeProvider = @Sendable () async -> AgentProcessTopologySnapshot
     public typealias ListeningPortsProvider = @Sendable () async -> LocalPortRadarSnapshot
@@ -107,6 +138,7 @@ public actor ReadOnlyMCPServer {
     private let localModelRuntimeProvider: LocalModelRuntimeProvider
     private let adeContextTaxProvider: ADEContextTaxProvider
     private let ciWorkflowAuditProvider: CIWorkflowAuditProvider
+    private let proBrokerClient: (any ProAutopilotBrokerClient)?
     private var thermalMonitor: NativeSystemMonitor?
     private var negotiatedLegacyVersion: String?
 
@@ -129,7 +161,8 @@ public actor ReadOnlyMCPServer {
         localModelRuntimeProvider: LocalModelRuntimeProvider? = nil,
         liveAdvisorHostOverrides: CleanNestCLIRunner.LiveAdvisorHostScannerOverrides = .live,
         adeContextTaxProvider: ADEContextTaxProvider? = nil,
-        ciWorkflowAuditProvider: CIWorkflowAuditProvider? = nil
+        ciWorkflowAuditProvider: CIWorkflowAuditProvider? = nil,
+        proBrokerClient: (any ProAutopilotBrokerClient)? = nil
     ) {
         let standardizedHome = homeDirectory.standardizedFileURL
         let standardizedSystemDataURL = systemDataURL.standardizedFileURL
@@ -186,6 +219,7 @@ public actor ReadOnlyMCPServer {
             // (AppStore.swift:485,563; AppStore+Cleanup.swift:451); standalone MCP passes empty roots.
             await CIWorkflowAuditor(workspaceRoots: []).audit()
         }
+        self.proBrokerClient = proBrokerClient
     }
 
     /// Handles one newline-delimited JSON-RPC message. A nil result means the
@@ -219,16 +253,16 @@ public actor ReadOnlyMCPServer {
             return encode(success(id: id, result: discoverResult(), modern: true))
 
         case "initialize":
-            guard let selected = params["protocolVersion"]?.stringValue,
-                  Self.legacyProtocolVersions.contains(selected) else {
+            guard let requested = params["protocolVersion"]?.stringValue,
+                  let negotiated = Self.negotiateLegacyProtocolVersion(requested) else {
                 return encode(error(id: id, code: -32602, message: "Unsupported protocol version"))
             }
-            negotiatedLegacyVersion = selected
+            negotiatedLegacyVersion = negotiated
             let result: JSONValue = .object([
-                "protocolVersion": .string(selected),
+                "protocolVersion": .string(negotiated),
                 "capabilities": .object(["tools": .object(["listChanged": .bool(false)])]),
                 "serverInfo": .object(["name": .string("CleanNest"), "version": .string(CleanNestVersion.current)]),
-                "instructions": .string(Self.instructions)
+                "instructions": .string(effectiveInstructions)
             ])
             return encode(success(id: id, result: result, modern: false))
 
@@ -242,7 +276,11 @@ public actor ReadOnlyMCPServer {
             guard let modern = requestEra(params) else {
                 return encode(notInitialized(id: id))
             }
-            var result: [String: JSONValue] = ["tools": .array(Self.tools)]
+            var listedTools = Self.tools
+            if proBrokerClient != nil {
+                listedTools.append(contentsOf: ProAutopilotMCPToolCatalog.toolDescriptors.map(\.mcpJSON))
+            }
+            var result: [String: JSONValue] = ["tools": .array(listedTools)]
             if modern {
                 result["resultType"] = .string("complete")
                 result["ttlMs"] = .number(300_000)
@@ -254,30 +292,56 @@ public actor ReadOnlyMCPServer {
             guard let modern = requestEra(params) else {
                 return encode(notInitialized(id: id))
             }
-            guard let name = params["name"]?.stringValue,
-                  let tool = Self.toolDescriptors.first(where: { $0.name == name }) else {
+            guard let name = params["name"]?.stringValue else {
                 return encode(error(id: id, code: -32602, message: "Missing or unknown tool name"))
             }
             let arguments = params["arguments"]?.objectValue ?? [:]
-            guard MCPRequestValidation.accepts(arguments, for: tool) else {
-                let result = toolErrorResult("Invalid tool arguments", modern: modern)
-                return encode(success(id: id, result: result, modern: modern))
-            }
-            do {
-                let output = try await call(name: name, arguments: arguments)
-                return encode(success(id: id, result: toolResult(output, modern: modern), modern: modern))
-            } catch {
-                // Only messages defined here are safe to expose. Foundation errors
-                // may include local paths, database details or decoder context.
-                let safeMessage = (error as? MCPDataError)?.errorDescription ?? "Local data unavailable"
-                return encode(
-                    success(
-                        id: id,
-                        result: toolErrorResult(safeMessage, modern: modern),
-                        modern: modern
+            if let tool = Self.toolDescriptors.first(where: { $0.name == name }) {
+                guard MCPRequestValidation.accepts(arguments, for: tool) else {
+                    let result = toolErrorResult("Invalid tool arguments", modern: modern)
+                    return encode(success(id: id, result: result, modern: modern))
+                }
+                do {
+                    let output = try await call(name: name, arguments: arguments)
+                    return encode(success(id: id, result: toolResult(output, modern: modern), modern: modern))
+                } catch {
+                    // Only messages defined here are safe to expose. Foundation errors
+                    // may include local paths, database details or decoder context.
+                    let safeMessage = (error as? MCPDataError)?.errorDescription ?? "Local data unavailable"
+                    return encode(
+                        success(
+                            id: id,
+                            result: toolErrorResult(safeMessage, modern: modern),
+                            modern: modern
+                        )
                     )
-                )
+                }
             }
+            if let broker = proBrokerClient,
+               let proTool = ProAutopilotMCPToolCatalog.descriptor(named: name) {
+                guard ProAutopilotMCPToolCatalog.accepts(arguments, for: proTool) else {
+                    let result = toolErrorResult("Invalid tool arguments", modern: modern)
+                    return encode(success(id: id, result: result, modern: modern))
+                }
+                do {
+                    let ipcResponse = try await broker.send(
+                        ProAutopilotIPCRequest(method: name, arguments: arguments)
+                    )
+                    if ipcResponse.ok, let payload = ipcResponse.payload {
+                        return encode(success(id: id, result: toolResult(payload, modern: modern), modern: modern))
+                    }
+                    let message = Self.sanitize(
+                        ipcResponse.errorMessage ?? "CleanNest Pro broker rejected request",
+                        maximumLength: 320
+                    )
+                    return encode(success(id: id, result: toolErrorResult(message, modern: modern), modern: modern))
+                } catch {
+                    let safeMessage = (error as? ProAutopilotIPCError)?.errorDescription
+                        ?? "CleanNest Pro broker unavailable"
+                    return encode(success(id: id, result: toolErrorResult(safeMessage, modern: modern), modern: modern))
+                }
+            }
+            return encode(error(id: id, code: -32602, message: "Missing or unknown tool name"))
 
         default:
             return encode(error(id: id, code: -32601, message: "Method not found"))
@@ -296,13 +360,19 @@ public actor ReadOnlyMCPServer {
         let requestedLimit = arguments["limit"]?.numberValue.flatMap(Int.init(exactly:))
         switch name {
         case "cleannest.server_status":
+            let proEnabled = proBrokerClient != nil
+            let readOnlyCount = Self.toolNames.count
+            let proCount = proEnabled ? ProAutopilotMCPToolCatalog.toolNames.count : 0
             return .object([
-                "server": .string("CleanNest read-only MCP"),
+                "server": .string(proEnabled ? "CleanNest MCP (17 read-only + 5 tokenized Pro)" : "CleanNest read-only MCP"),
                 "version": .string(CleanNestVersion.current),
                 "build": .string(CleanNestVersion.build),
                 "transport": .string("stdio"),
-                "read_only": .bool(true),
-                "tool_count": .number(Double(Self.toolNames.count)),
+                "read_only": .bool(!proEnabled),
+                "tool_count": .number(Double(readOnlyCount + proCount)),
+                "read_only_tool_count": .number(Double(readOnlyCount)),
+                "pro_tokenized_tool_count": .number(Double(proCount)),
+                "tokenized_pro_bridge_enabled": .bool(proEnabled),
                 "metrics_available": .bool(FileManager.default.fileExists(atPath: metricsURL.path)),
                 "disk_evidence_available": .bool(FileManager.default.fileExists(atPath: evidenceURL.path)),
                 "cleanup_preview_available": .bool(FileManager.default.fileExists(atPath: cleanupURL.path)),
@@ -357,36 +427,109 @@ public actor ReadOnlyMCPServer {
 
         case "cleannest.disk_evidence":
             let limit = requestedLimit ?? 16
+            let forceFresh = arguments["fresh"]?.boolValue ?? false
+            let now = Date()
             guard let report = try DiskEvidencePersistence.load(from: evidenceURL) else {
                 throw MCPDataError.unavailable("请先在 CleanNest 中完成一次磁盘分析。")
+            }
+            let rootExists = Self.diskEvidenceRootExists(
+                rootHint: report.rootHint,
+                homeDirectory: homeDirectory
+            )
+            let resolvedRootPath = Self.resolveHintPath(report.rootHint, homeDirectory: homeDirectory)
+            let filteredEntries: [DiskEvidenceEntry]
+            let validatedAny: Bool
+            if rootExists == false {
+                filteredEntries = []
+                validatedAny = true
+            } else {
+                var kept: [DiskEvidenceEntry] = []
+                var checked = false
+                for entry in report.entries {
+                    if let resolved = Self.resolveDiskEvidenceEntryPath(
+                        entry.relativeHint,
+                        rootPath: resolvedRootPath,
+                        homeDirectory: homeDirectory
+                    ) {
+                        checked = true
+                        if !Self.lstatExists(atPath: resolved) {
+                            continue
+                        }
+                    }
+                    kept.append(entry)
+                }
+                filteredEntries = kept
+                validatedAny = checked || forceFresh
             }
             let trimmed = DiskEvidenceReport(
                 schemaVersion: report.schemaVersion,
                 generatedAt: report.generatedAt,
                 rootHint: report.rootHint,
-                entries: Array(report.entries.prefix(limit))
+                entries: Array(filteredEntries.prefix(limit))
             )
+            let source = validatedAny ? "validated_cache" : "persisted_snapshot"
             let encoded = try Self.encodedJSONValue(trimmed)
             if case .object(var dict) = encoded {
-                dict["root_exists"] = Self.diskEvidenceRootExists(
-                    rootHint: report.rootHint,
-                    homeDirectory: homeDirectory
-                ).map(JSONValue.bool) ?? .null
+                dict["root_exists"] = rootExists.map(JSONValue.bool) ?? .null
+                for (key, value) in Self.freshnessFields(
+                    capturedAt: report.generatedAt,
+                    ttlSeconds: Self.diskEvidenceSnapshotTTL,
+                    source: source,
+                    now: now
+                ) {
+                    dict[key] = value
+                }
                 return .object(dict)
             }
             return encoded
 
         case "cleannest.cleanup_preview":
             let limit = requestedLimit ?? 32
-            guard let snapshot = try CleanupPreviewPersistence.load(from: cleanupURL) else {
-                throw MCPDataError.unavailable("请先在 CleanNest 中完成一次清理候选扫描。")
+            let forceFresh = arguments["fresh"]?.boolValue ?? false
+            let now = Date()
+            let home = homeDirectory
+            let persisted = try CleanupPreviewPersistence.load(from: cleanupURL)
+            let snapshot: CleanupPreviewSnapshot
+            let source: String
+            if !forceFresh,
+               let persisted,
+               now.timeIntervalSince(persisted.generatedAt) <= Self.cleanupPreviewSnapshotTTL {
+                let validation = Self.validateCleanupPreviewItems(persisted.items, homeDirectory: home)
+                if validation.hasMissingEntry {
+                    let candidates = await Task.detached(priority: .utility) {
+                        await CleanupScanner(homeDirectory: home).scan(includeApplicationCaches: false)
+                    }.value
+                    snapshot = CleanupPreviewSnapshot.make(candidates: candidates, homeDirectory: home, limit: max(limit, 64))
+                    source = "live_scan"
+                } else {
+                    snapshot = persisted
+                    source = validation.validatedAny ? "validated_cache" : "persisted_snapshot"
+                }
+            } else {
+                let candidates = await Task.detached(priority: .utility) {
+                    await CleanupScanner(homeDirectory: home).scan(includeApplicationCaches: false)
+                }.value
+                snapshot = CleanupPreviewSnapshot.make(candidates: candidates, homeDirectory: home, limit: max(limit, 64))
+                source = "live_scan"
             }
             let trimmed = CleanupPreviewSnapshot(
                 schemaVersion: snapshot.schemaVersion,
                 generatedAt: snapshot.generatedAt,
                 items: Array(snapshot.items.prefix(limit))
             )
-            return try Self.encodedJSONValue(trimmed)
+            let encoded = try Self.encodedJSONValue(trimmed)
+            if case .object(var dict) = encoded {
+                for (key, value) in Self.freshnessFields(
+                    capturedAt: snapshot.generatedAt,
+                    ttlSeconds: Self.cleanupPreviewSnapshotTTL,
+                    source: source,
+                    now: now
+                ) {
+                    dict[key] = value
+                }
+                return .object(dict)
+            }
+            return encoded
 
         case "cleannest.activity_log":
             let limit = requestedLimit ?? 20
@@ -416,16 +559,33 @@ public actor ReadOnlyMCPServer {
 
         case "cleannest.local_models":
             let limit = requestedLimit ?? 16
+            let forceFresh = arguments["fresh"]?.boolValue ?? false
+            let now = Date()
             let home = homeDirectory
             let persisted = try LocalModelLedgerPersistence.load(from: localModelLedgerURL)
             let runtimeSnapshot = await localModelRuntimeProvider()
             let ledger: LocalModelStorageLedgerSnapshot
+            let source: String
             let runtimeCorrelation: String
-            if let persisted {
+            var shouldLiveScan = forceFresh || persisted == nil
+            var validatedAny = false
+            if !shouldLiveScan, let persisted {
+                if now.timeIntervalSince(persisted.capturedAt) > Self.localModelsSnapshotTTL {
+                    shouldLiveScan = true
+                } else {
+                    let validation = Self.validateLocalModelEntries(persisted.entries, homeDirectory: home)
+                    validatedAny = validation.validatedAny
+                    if validation.hasMissingEntry {
+                        shouldLiveScan = true
+                    }
+                }
+            }
+            if !shouldLiveScan, let persisted {
                 ledger = persisted.correlatingLiveRunningRuntimes(
                     runtimeSnapshot,
                     homeDirectory: home
                 )
+                source = validatedAny ? "validated_cache" : "persisted_snapshot"
                 runtimeCorrelation = "persisted_snapshot_live_runtime"
             } else {
                 let commands = await modelCommands()
@@ -438,13 +598,12 @@ public actor ReadOnlyMCPServer {
                         openFilePaths: openPaths ?? []
                     )
                 }.value
+                source = "live_scan"
                 runtimeCorrelation = "live_bounded_scan"
             }
-            return .object([
+            var response: [String: JSONValue] = [
                 "read_only": .bool(true),
                 "cache_review": CleanNestADEJSONEncoder(homeDirectory: home).modelReviewJSON(ledger, limit: limit),
-                "captured_at": .string(Self.iso8601(ledger.capturedAt)),
-                "source": .string(persisted == nil ? "live_bounded_scan" : "persisted_snapshot"),
                 "runtime_correlation": .string(runtimeCorrelation),
                 "ollama_graph_complete": .bool(ledger.ollamaGraphIsComplete),
                 "total_physical_bytes": .number(Double(ledger.totalPhysicalBytes)),
@@ -469,28 +628,42 @@ public actor ReadOnlyMCPServer {
                         "lock_reasons": .array(entry.lockReasons.map { .string(redact($0.detail, maximumLength: 200)) })
                     ])
                 })
-            ])
+            ]
+            for (key, value) in Self.freshnessFields(
+                capturedAt: ledger.capturedAt,
+                ttlSeconds: Self.localModelsSnapshotTTL,
+                source: source,
+                now: now
+            ) {
+                response[key] = value
+            }
+            return .object(response)
 
         case "cleannest.system_data_summary":
             let limit = requestedLimit ?? 15
+            let forceFresh = arguments["fresh"]?.boolValue ?? false
+            let now = Date()
             let home = homeDirectory
             let persisted = try SystemDataReportPersistence.load(from: systemDataURL, homeDirectory: home)
             let report: SystemDataReport
-            if let persisted {
+            let source: String
+            if !forceFresh,
+               let persisted,
+               now.timeIntervalSince(persisted.capturedAt) <= Self.systemDataSnapshotTTL {
                 report = persisted
+                source = "persisted_snapshot"
             } else {
                 report = try await SystemDataScanner(maximumEntriesPerLocation: 25_000).scan(
                     homeDirectory: home,
                     protectedAccessConfirmed: false
                 )
+                source = "live_scan"
             }
             let recon = report.reconciliationSummary()
             let ranked = report.items
                 .filter { $0.status != .notFound }
                 .sorted { ($0.allocatedBytes ?? -1) > ($1.allocatedBytes ?? -1) }
-            return .object([
-                "captured_at": .string(Self.iso8601(report.capturedAt)),
-                "source": .string(persisted == nil ? "live_unprotected_scan" : "persisted_snapshot"),
+            var response: [String: JSONValue] = [
                 "measured_bytes": .number(Double(report.measuredBytes)),
                 "incomplete_count": .number(Double(report.incompleteCount)),
                 "protected_gap_count": .number(Double(recon.protectedGapCount)),
@@ -507,7 +680,16 @@ public actor ReadOnlyMCPServer {
                         "allocated_bytes": item.allocatedBytes.map { .number(Double($0)) } ?? .null
                     ])
                 })
-            ])
+            ]
+            for (key, value) in Self.freshnessFields(
+                capturedAt: report.capturedAt,
+                ttlSeconds: Self.systemDataSnapshotTTL,
+                source: source,
+                now: now
+            ) {
+                response[key] = value
+            }
+            return .object(response)
 
         case "cleannest.agent_process_tree":
             let limit = requestedLimit ?? 40
@@ -964,10 +1146,14 @@ public actor ReadOnlyMCPServer {
             "resultType": .string("complete"),
             "supportedVersions": .array([.string(Self.modernProtocolVersion)]),
             "capabilities": .object(["tools": .object(["listChanged": .bool(false)])]),
-            "instructions": .string(Self.instructions),
+            "instructions": .string(effectiveInstructions),
             "ttlMs": .number(3_600_000),
             "cacheScope": .string("public")
         ])
+    }
+
+    private var effectiveInstructions: String {
+        proBrokerClient != nil ? Self.proEnabledInstructions : Self.instructions
     }
 
     private func toolResult(_ output: JSONValue, modern: Bool) -> JSONValue {
@@ -1085,18 +1271,94 @@ public actor ReadOnlyMCPServer {
     }
 
     static func diskEvidenceRootExists(rootHint: String, homeDirectory: URL) -> Bool? {
-        let trimmed = rootHint.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let resolved = resolveHintPath(rootHint, homeDirectory: homeDirectory) else { return nil }
+        return lstatExists(atPath: resolved)
+    }
+
+    private static func freshnessFields(
+        capturedAt: Date,
+        ttlSeconds: TimeInterval,
+        source: String,
+        now: Date = Date()
+    ) -> [String: JSONValue] {
+        let elapsed = max(0, now.timeIntervalSince(capturedAt))
+        let staleSeconds = Int(floor(elapsed))
+        let isStale = source != "live_scan" && elapsed > ttlSeconds
+        return [
+            "captured_at": .string(iso8601(capturedAt)),
+            "stale_seconds": .number(Double(staleSeconds)),
+            "is_stale": .bool(isStale),
+            "source": .string(source)
+        ]
+    }
+
+    private static func resolveHintPath(_ raw: String, homeDirectory: URL) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
         if trimmed == "~" {
-            return FileManager.default.fileExists(atPath: homeDirectory.path)
+            return homeDirectory.standardizedFileURL.path
         }
         if trimmed.hasPrefix("~/") {
             let relative = String(trimmed.dropFirst(2))
-            return FileManager.default.fileExists(atPath: homeDirectory.appendingPathComponent(relative).path)
+            guard !relative.isEmpty, !relative.split(separator: "/").contains("..") else { return nil }
+            return homeDirectory.appendingPathComponent(relative).standardizedFileURL.path
         }
         if trimmed.hasPrefix("/") {
-            return FileManager.default.fileExists(atPath: trimmed)
+            guard !trimmed.split(separator: "/").contains("..") else { return nil }
+            return URL(fileURLWithPath: trimmed).standardizedFileURL.path
         }
         return nil
+    }
+
+    private static func resolveDiskEvidenceEntryPath(
+        _ relativeHint: String,
+        rootPath: String?,
+        homeDirectory: URL
+    ) -> String? {
+        if let direct = resolveHintPath(relativeHint, homeDirectory: homeDirectory) {
+            return direct
+        }
+        let trimmed = relativeHint.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let rootPath, !trimmed.isEmpty, !trimmed.split(separator: "/").contains("..") else {
+            return nil
+        }
+        return URL(fileURLWithPath: rootPath).appendingPathComponent(trimmed).standardizedFileURL.path
+    }
+
+    private static func lstatExists(atPath path: String) -> Bool {
+        var st = stat()
+        return lstat(path, &st) == 0
+    }
+
+    private static func validateLocalModelEntries(
+        _ entries: [LocalModelStorageEntry],
+        homeDirectory: URL
+    ) -> (validatedAny: Bool, hasMissingEntry: Bool) {
+        var validatedAny = false
+        for entry in entries {
+            let resolvedPath = entry.locationPath ?? resolveHintPath(entry.displayLocation, homeDirectory: homeDirectory)
+            guard let resolvedPath else { continue }
+            validatedAny = true
+            if !lstatExists(atPath: resolvedPath) {
+                return (true, true)
+            }
+        }
+        return (validatedAny, false)
+    }
+
+    private static func validateCleanupPreviewItems(
+        _ items: [CleanupPreviewItem],
+        homeDirectory: URL
+    ) -> (validatedAny: Bool, hasMissingEntry: Bool) {
+        var validatedAny = false
+        for item in items {
+            guard let resolvedPath = resolveHintPath(item.pathHint, homeDirectory: homeDirectory) else { continue }
+            validatedAny = true
+            if !lstatExists(atPath: resolvedPath) {
+                return (true, true)
+            }
+        }
+        return (validatedAny, false)
     }
 
     private static func pretty(_ value: JSONValue) -> String {
@@ -1153,16 +1415,22 @@ public actor ReadOnlyMCPServer {
         .init(
             name: "cleannest.disk_evidence",
             title: "Last disk evidence report",
-            description: "Returns the latest redacted, metadata-only disk evidence generated explicitly in the CleanNest app.",
+            description: "Returns the latest redacted, metadata-only disk evidence generated explicitly in the CleanNest app with lstat liveness validation and freshness metadata.",
             category: .storageAndLedger,
-            properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(32)])]
+            properties: [
+                "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(32)]),
+                "fresh": .object(["type": .string("boolean")])
+            ]
         ),
         .init(
             name: "cleannest.cleanup_preview",
             title: "Last cleanup preview",
-            description: "Returns the last tokenized cleanup candidate preview. It never performs cleanup or changes selection.",
+            description: "Returns the last tokenized cleanup candidate preview with automatic lstat liveness and 15-minute TTL fallback to a bounded live scan. It never performs cleanup or changes selection.",
             category: .storageAndLedger,
-            properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(64)])]
+            properties: [
+                "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(64)]),
+                "fresh": .object(["type": .string("boolean")])
+            ]
         ),
         .init(
             name: "cleannest.activity_log",
@@ -1174,16 +1442,22 @@ public actor ReadOnlyMCPServer {
         .init(
             name: "cleannest.local_models",
             title: "Local model storage ledger",
-            description: "Returns a bounded, home-redacted disk ledger across Ollama, Hugging Face, LM Studio, and MLX models. A persisted snapshot keeps stored sizes and refreshes only running-runtime locks from a bounded live scan; otherwise the tool performs that bounded scan. Absolute paths are redacted to ~.",
+            description: "Returns a bounded, home-redacted disk ledger across Ollama, Hugging Face, LM Studio, and MLX models. Persisted snapshots are validated via lstat and a 15-minute TTL before falling back to a bounded live scan; pass fresh=true to force live scanning.",
             category: .modelsAndDeveloper,
-            properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(32)])]
+            properties: [
+                "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(32)]),
+                "fresh": .object(["type": .string("boolean")])
+            ]
         ),
         .init(
             name: "cleannest.system_data_summary",
             title: "System data developer storage summary",
-            description: "Returns bounded allocated sizes across curated developer caches, package stores, simulators, and model roots without triggering TCC prompts.",
+            description: "Returns bounded allocated sizes across curated developer caches, package stores, simulators, and model roots without triggering TCC prompts, refreshing automatically after 1 hour or when fresh=true.",
             category: .storageAndLedger,
-            properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(40)])]
+            properties: [
+                "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(40)]),
+                "fresh": .object(["type": .string("boolean")])
+            ]
         ),
         .init(
             name: "cleannest.agent_process_tree",
@@ -1265,6 +1539,11 @@ public actor ReadOnlyMCPServer {
         "CleanNest exposes \(toolDescriptors.count) local read-only tools for Mac health, unified memory sandbox, 7-dimension space-saving advisor, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, container virtual disks & Xcode simulators, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, audit history, ADE prompt-context tax, and local CI workflow waste audit. No tool can delete files, stop processes, change settings, or access file contents."
     }
 
+    public static var proEnabledInstructions: String {
+        let total = toolDescriptors.count + ProAutopilotMCPToolCatalog.toolDescriptors.count
+        return "CleanNest exposes \(total) local MCP tools: \(toolDescriptors.count) permanently free read-only telemetry and storage inspection tools plus \(ProAutopilotMCPToolCatalog.toolDescriptors.count) tokenized Pro Autopilot tools (cleannest.pro_discover_candidates, cleannest.pro_submit_plan, cleannest.pro_plan_status, cleannest.pro_undo_transaction, cleannest.pro_manage_preferences). Tokenized Pro tools accept zero raw file paths, PIDs, or shell commands and route exclusively over a local signature-verified Unix Domain Socket to CleanNest.app with fail-closed safety gates and native Tier 1 approval."
+    }
+
     public static let toolNames: Set<String> = Set(toolDescriptors.map(\.name))
 
     private static let tools: [JSONValue] = toolDescriptors.map { descriptor in
@@ -1319,6 +1598,8 @@ public enum MCPClientSnippetTarget: String, CaseIterable, Identifiable, Sendable
     case claudeCodeCLI
     case codexTOML
     case antigravityAndT3
+    case openCodeJSON
+    case orcaJSON
 
     public var id: String { rawValue }
 
@@ -1328,6 +1609,8 @@ public enum MCPClientSnippetTarget: String, CaseIterable, Identifiable, Sendable
         case .claudeCodeCLI: return "Claude Code CLI"
         case .codexTOML: return "Codex (config.toml)"
         case .antigravityAndT3: return "Antigravity / T3 Code"
+        case .openCodeJSON: return "OpenCode (opencode.json)"
+        case .orcaJSON: return "Orca (mcp.json)"
         }
     }
 
@@ -1359,6 +1642,27 @@ public enum MCPClientSnippetTarget: String, CaseIterable, Identifiable, Sendable
                 "cleannest": {
                   "command": "\(escapedJSON)",
                   "args": []
+                }
+              }
+            }
+            """
+        case .openCodeJSON:
+            return """
+            {
+              "mcp": {
+                "cleannest": {
+                  "type": "local",
+                  "command": ["\(escapedJSON)"]
+                }
+              }
+            }
+            """
+        case .orcaJSON:
+            return """
+            {
+              "mcpServers": {
+                "cleannest": {
+                  "command": "\(escapedJSON)"
                 }
               }
             }

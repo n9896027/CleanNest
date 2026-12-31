@@ -5,7 +5,9 @@ import CleanNestCore
 @main
 struct CleanNestMCPMain {
     static func main() async {
-        let server = ReadOnlyMCPServer()
+        let server = ReadOnlyMCPServer(
+            proBrokerClient: UnixSocketProAutopilotBrokerClient()
+        )
         var buffer = MCPBoundedLineBuffer()
         var bytes = [UInt8](repeating: 0, count: 65_536)
         signal(SIGPIPE, SIG_IGN)

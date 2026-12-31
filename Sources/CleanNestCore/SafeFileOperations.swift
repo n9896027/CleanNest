@@ -561,6 +561,946 @@ public struct SafePathPolicy: Sendable {
         }
     }
 
+    /// Surgical, fail-closed validation for a single Pro Autopilot target routed by domain.
+    /// Keeps global `cleanupRoots` narrow and enforces per-domain non-symlink, same-device,
+    /// ownership, and manifest/structure boundaries.
+    public func resolvedProAutopilotTarget(
+        _ target: URL,
+        domain: ProAutopilotDomain,
+        customDarwinUserRoot: URL? = nil,
+        now: Date = Date()
+    ) throws -> URL {
+        let standardized = target.standardizedFileURL
+        guard !standardized.pathComponents.contains(".."),
+              !PrivacyPathDenylist.isDenied(standardized) else {
+            throw SafePathError.protectedPath
+        }
+
+        switch domain {
+        case .regenerableCache:
+            if (try? resolvedCleanupTarget(standardized)) != nil {
+                return try resolvedCleanupTarget(standardized)
+            }
+            return try resolvedPackageStoreOrphanTarget(standardized)
+
+        case .packageStoreOrphan:
+            return try resolvedPackageStoreOrphanTarget(standardized)
+
+        case .codeSignClone:
+            return try resolvedCodeSignCloneTarget(standardized, customDarwinUserRoot: customDarwinUserRoot)
+
+        case .deadMLXKVCache:
+            return try resolvedDeadMLXKVCacheTarget(standardized)
+
+        case .orphanModelBlob:
+            return try resolvedOrphanModelBlobTarget(standardized, now: now)
+
+        case .dormantModelWeight:
+            return try resolvedDormantModelWeightTarget(standardized)
+
+        case .coldAgentSession:
+            return try resolvedColdAgentSessionTarget(standardized)
+
+        case .orphanedAppSupport:
+            return try resolvedOrphanedAppSupportTarget(standardized)
+
+        case .staleWorktree:
+            return try resolvedStaleWorktreeArtifactTarget(standardized)
+
+        case .containerVirtualDisk:
+            return try resolvedContainerVirtualDiskTarget(standardized)
+
+        case .simulatorRuntime, .largeApplication, .orphanProcessTree, .backgroundAppTurbo:
+            throw SafePathError.outsideAllowedRoots
+        }
+    }
+
+    /// Symmetric fail-closed destination check for `CleanupRestoreService` so every Pro
+    /// domain item trashed by `resolvedProAutopilotTarget` can be restored in place without
+    /// relaxing arbitrary home-directory protections.
+    public func isValidProAutopilotRestoreDestination(
+        _ source: URL,
+        trashItem: URL,
+        customDarwinUserRoot: URL? = nil
+    ) -> Bool {
+        let standardized = source.standardizedFileURL
+        guard !standardized.pathComponents.contains(".."),
+              !PrivacyPathDenylist.isDenied(standardized) else {
+            return false
+        }
+        var trashInfo = stat()
+        guard trashItem.path.withCString({ Darwin.lstat($0, &trashInfo) }) == 0 else {
+            return false
+        }
+        let trashType = trashInfo.st_mode & S_IFMT
+        if trashType == S_IFLNK { return false }
+
+        let parent = standardized.deletingLastPathComponent().standardizedFileURL
+        var parentInfo = stat()
+        guard parent.path.withCString({ Darwin.lstat($0, &parentInfo) }) == 0,
+              (parentInfo.st_mode & S_IFMT) == S_IFDIR else {
+            return false
+        }
+        let resolvedParent = parent.resolvingSymlinksInPath().standardizedFileURL
+        guard Self.normalizedRealPOSIXPath(parent) == Self.normalizedRealPOSIXPath(resolvedParent) else {
+            return false
+        }
+
+        if isValidPackageStoreRestoreDestination(standardized, resolvedParent: resolvedParent, trashType: trashType) {
+            return true
+        }
+        if trashType == S_IFDIR,
+           isValidCodeSignCloneRestoreDestination(standardized, customDarwinUserRoot: customDarwinUserRoot) {
+            return true
+        }
+        if trashType == S_IFDIR,
+           isValidDeadMLXKVCacheRestoreDestination(standardized, resolvedParent: resolvedParent) {
+            return true
+        }
+        if trashType == S_IFREG,
+           isValidHuggingFaceOrphanBlobRestoreDestination(standardized, resolvedParent: resolvedParent) {
+            return true
+        }
+        if (trashType == S_IFDIR || trashType == S_IFREG),
+           isValidDormantModelWeightRestoreDestination(standardized, resolvedParent: resolvedParent, trashType: trashType) {
+            return true
+        }
+        if (trashType == S_IFDIR || trashType == S_IFREG),
+           isValidColdAgentSessionRestoreDestination(standardized, resolvedParent: resolvedParent) {
+            return true
+        }
+        if trashType == S_IFDIR,
+           isValidStaleWorktreeArtifactRestoreDestination(standardized, resolvedParent: resolvedParent) {
+            return true
+        }
+        if trashType == S_IFREG,
+           isValidContainerVirtualDiskRestoreDestination(standardized, resolvedParent: resolvedParent) {
+            return true
+        }
+        return false
+    }
+
+    // MARK: - Per-Domain Pro Autopilot Validators
+
+    private static let allowedStaleWorktreeNestedCacheSuffixes: [(suffix: String, manifests: [String])] = [
+        ("/.turbo/cache", ["package.json", "turbo.json"]),
+        ("/.next/cache", ["package.json"]),
+        ("/node_modules/.vite", ["package.json"]),
+        ("/node_modules/.cache", ["package.json"]),
+        ("/.parcel-cache", ["package.json"]),
+        ("/.nuxt/.cache", ["package.json"]),
+        ("/.angular/cache", ["package.json", "angular.json"])
+    ]
+
+    private func homeDeviceAndChain(components: [String]) throws -> (root: URL, device: dev_t) {
+        var homeInfo = stat()
+        guard homeDirectory.path.withCString({ Darwin.lstat($0, &homeInfo) }) == 0,
+              (homeInfo.st_mode & S_IFMT) == S_IFDIR else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        var cursor = homeDirectory
+        for component in components {
+            cursor.appendPathComponent(component, isDirectory: true)
+            var dirInfo = stat()
+            guard cursor.path.withCString({ Darwin.lstat($0, &dirInfo) }) == 0 else {
+                throw SafePathError.missing
+            }
+            let fileType = dirInfo.st_mode & S_IFMT
+            if fileType == S_IFLNK { throw SafePathError.symbolicLink }
+            guard fileType == S_IFDIR, dirInfo.st_dev == homeInfo.st_dev else {
+                throw SafePathError.outsideAllowedRoots
+            }
+        }
+        return (cursor.resolvingSymlinksInPath().standardizedFileURL, homeInfo.st_dev)
+    }
+
+    private func verifyStrictDescendantNoSymlinks(
+        _ target: URL,
+        underCanonicalRoot canonicalRoot: URL,
+        expectedDevice: dev_t,
+        allowedTypes: Set<mode_t>
+    ) throws -> URL {
+        let standardizedTarget = target.standardizedFileURL
+        var targetInfo = stat()
+        guard standardizedTarget.path.withCString({ Darwin.lstat($0, &targetInfo) }) == 0 else {
+            throw SafePathError.missing
+        }
+        let targetType = targetInfo.st_mode & S_IFMT
+        if targetType == S_IFLNK { throw SafePathError.symbolicLink }
+        guard allowedTypes.contains(targetType), targetInfo.st_dev == expectedDevice else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        // First walk lexical path segments relative to canonicalRoot (normalizing only
+        // macOS /var, /tmp, /etc top-level aliases) so an intermediate symlink inside
+        // canonicalRoot pointing to another directory within the same root is rejected.
+        let lexicalTargetPath = Self.normalizedRealPOSIXPath(standardizedTarget)
+        let lexicalRootPath = Self.normalizedRealPOSIXPath(canonicalRoot)
+        let lexicalPrefix = lexicalRootPath + "/"
+        if lexicalTargetPath.hasPrefix(lexicalPrefix), lexicalTargetPath != lexicalRootPath {
+            let lexicalRelative = String(lexicalTargetPath.dropFirst(lexicalPrefix.count))
+            var lexicalCursor = URL(fileURLWithPath: lexicalRootPath, isDirectory: true)
+            for component in lexicalRelative.split(separator: "/") {
+                lexicalCursor.appendPathComponent(String(component), isDirectory: false)
+                var info = stat()
+                guard lexicalCursor.path.withCString({ Darwin.lstat($0, &info) }) == 0 else {
+                    throw SafePathError.missing
+                }
+                if (info.st_mode & S_IFMT) == S_IFLNK {
+                    throw SafePathError.symbolicLink
+                }
+                guard info.st_dev == expectedDevice else {
+                    throw SafePathError.outsideAllowedRoots
+                }
+            }
+        } else {
+            let resolvedTargetPath = Self.normalizedRealPOSIXPath(standardizedTarget.resolvingSymlinksInPath())
+            if resolvedTargetPath != lexicalTargetPath {
+                throw SafePathError.symbolicLink
+            }
+        }
+
+        let resolved = standardizedTarget.resolvingSymlinksInPath().standardizedFileURL
+        let prefix = canonicalRoot.path + "/"
+        guard resolved.path.hasPrefix(prefix), resolved.path != canonicalRoot.path else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        let relative = String(resolved.path.dropFirst(prefix.count))
+        var cursor = canonicalRoot
+        for component in relative.split(separator: "/") {
+            cursor.appendPathComponent(String(component), isDirectory: false)
+            var info = stat()
+            guard cursor.path.withCString({ Darwin.lstat($0, &info) }) == 0 else {
+                throw SafePathError.missing
+            }
+            if (info.st_mode & S_IFMT) == S_IFLNK {
+                throw SafePathError.symbolicLink
+            }
+            guard info.st_dev == expectedDevice else {
+                throw SafePathError.outsideAllowedRoots
+            }
+        }
+        return resolved
+    }
+
+    private func verifyExistingParentChainUnderRoot(
+        resolvedParent: URL,
+        canonicalRoot: URL,
+        expectedDevice: dev_t
+    ) -> Bool {
+        if resolvedParent.path == canonicalRoot.path {
+            return true
+        }
+        let prefix = canonicalRoot.path + "/"
+        guard resolvedParent.path.hasPrefix(prefix) else { return false }
+        let relative = String(resolvedParent.path.dropFirst(prefix.count))
+        var cursor = canonicalRoot
+        for component in relative.split(separator: "/") {
+            cursor.appendPathComponent(String(component), isDirectory: true)
+            var info = stat()
+            guard cursor.path.withCString({ Darwin.lstat($0, &info) }) == 0,
+                  (info.st_mode & S_IFMT) == S_IFDIR,
+                  info.st_dev == expectedDevice else {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func resolvedPackageStoreOrphanTarget(_ target: URL) throws -> URL {
+        let allowedChains: [[String]] = [
+            [".cache", "uv"],
+            ["Library", "pnpm", "store"],
+            ["Library", "Caches", "Homebrew", "downloads"]
+        ]
+        var lastError: Error = SafePathError.outsideAllowedRoots
+        for components in allowedChains {
+            do {
+                let (root, dev) = try homeDeviceAndChain(components: components)
+                return try verifyStrictDescendantNoSymlinks(
+                    target,
+                    underCanonicalRoot: root,
+                    expectedDevice: dev,
+                    allowedTypes: [S_IFREG, S_IFDIR]
+                )
+            } catch let err as SafePathError where err == .symbolicLink {
+                throw err
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    private func isValidPackageStoreRestoreDestination(
+        _ source: URL,
+        resolvedParent: URL,
+        trashType: mode_t
+    ) -> Bool {
+        guard trashType == S_IFREG || trashType == S_IFDIR else { return false }
+        let allowedChains: [[String]] = [
+            [".cache", "uv"],
+            ["Library", "pnpm", "store"],
+            ["Library", "Caches", "Homebrew", "downloads"]
+        ]
+        for components in allowedChains {
+            guard let (root, dev) = try? homeDeviceAndChain(components: components) else { continue }
+            if verifyExistingParentChainUnderRoot(resolvedParent: resolvedParent, canonicalRoot: root, expectedDevice: dev),
+               !source.lastPathComponent.isEmpty,
+               source.lastPathComponent != ".",
+               source.lastPathComponent != ".." {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func resolvedCodeSignCloneTarget(
+        _ target: URL,
+        customDarwinUserRoot: URL?
+    ) throws -> URL {
+        guard let darwinRoot = (customDarwinUserRoot ?? HiddenSpaceTrapScanner.currentDarwinUserRootDirectory())?.standardizedFileURL else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        let uid = Darwin.getuid()
+        var darwinInfo = stat()
+        guard darwinRoot.path.withCString({ Darwin.lstat($0, &darwinInfo) }) == 0,
+              (darwinInfo.st_mode & S_IFMT) == S_IFDIR,
+              darwinInfo.st_uid == uid else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        let xURL = darwinRoot.appendingPathComponent("X", isDirectory: true).standardizedFileURL
+        var xInfo = stat()
+        guard xURL.path.withCString({ Darwin.lstat($0, &xInfo) }) == 0 else {
+            throw SafePathError.missing
+        }
+        if (xInfo.st_mode & S_IFMT) == S_IFLNK { throw SafePathError.symbolicLink }
+        guard (xInfo.st_mode & S_IFMT) == S_IFDIR,
+              xInfo.st_uid == uid,
+              xInfo.st_dev == darwinInfo.st_dev else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        let canonicalX = xURL.resolvingSymlinksInPath().standardizedFileURL
+
+        let parent = target.deletingLastPathComponent().standardizedFileURL
+        let parentName = parent.lastPathComponent
+        let targetName = target.lastPathComponent
+        let suffix = ".code_sign_clone"
+        guard parentName.hasSuffix(suffix),
+              parentName.count > suffix.count,
+              targetName.hasPrefix("code_sign_clone."),
+              targetName.count > "code_sign_clone.".count else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        var parentInfo = stat()
+        guard parent.path.withCString({ Darwin.lstat($0, &parentInfo) }) == 0 else {
+            throw SafePathError.missing
+        }
+        if (parentInfo.st_mode & S_IFMT) == S_IFLNK { throw SafePathError.symbolicLink }
+        guard (parentInfo.st_mode & S_IFMT) == S_IFDIR,
+              parentInfo.st_uid == uid,
+              parentInfo.st_dev == xInfo.st_dev else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        var targetInfo = stat()
+        guard target.path.withCString({ Darwin.lstat($0, &targetInfo) }) == 0 else {
+            throw SafePathError.missing
+        }
+        if (targetInfo.st_mode & S_IFMT) == S_IFLNK { throw SafePathError.symbolicLink }
+        guard (targetInfo.st_mode & S_IFMT) == S_IFDIR,
+              targetInfo.st_uid == uid,
+              targetInfo.st_dev == xInfo.st_dev else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        let resolved = target.resolvingSymlinksInPath().standardizedFileURL
+        let resolvedParent = resolved.deletingLastPathComponent()
+        guard resolvedParent.deletingLastPathComponent() == canonicalX,
+              resolvedParent.lastPathComponent == parentName,
+              resolved.lastPathComponent == targetName else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        return resolved
+    }
+
+    private func isValidCodeSignCloneRestoreDestination(
+        _ source: URL,
+        customDarwinUserRoot: URL?
+    ) -> Bool {
+        guard let darwinRoot = (customDarwinUserRoot ?? HiddenSpaceTrapScanner.currentDarwinUserRootDirectory())?.standardizedFileURL else {
+            return false
+        }
+        let uid = Darwin.getuid()
+        var darwinInfo = stat()
+        guard darwinRoot.path.withCString({ Darwin.lstat($0, &darwinInfo) }) == 0,
+              (darwinInfo.st_mode & S_IFMT) == S_IFDIR,
+              darwinInfo.st_uid == uid else {
+            return false
+        }
+        let xURL = darwinRoot.appendingPathComponent("X", isDirectory: true).standardizedFileURL
+        var xInfo = stat()
+        guard xURL.path.withCString({ Darwin.lstat($0, &xInfo) }) == 0,
+              (xInfo.st_mode & S_IFMT) == S_IFDIR,
+              xInfo.st_uid == uid,
+              xInfo.st_dev == darwinInfo.st_dev else {
+            return false
+        }
+        let canonicalX = xURL.resolvingSymlinksInPath().standardizedFileURL
+
+        let parent = source.deletingLastPathComponent().standardizedFileURL
+        let parentName = parent.lastPathComponent
+        let targetName = source.lastPathComponent
+        let suffix = ".code_sign_clone"
+        guard parentName.hasSuffix(suffix),
+              parentName.count > suffix.count,
+              targetName.hasPrefix("code_sign_clone."),
+              targetName.count > "code_sign_clone.".count else {
+            return false
+        }
+        var parentInfo = stat()
+        guard parent.path.withCString({ Darwin.lstat($0, &parentInfo) }) == 0,
+              (parentInfo.st_mode & S_IFMT) == S_IFDIR,
+              parentInfo.st_uid == uid,
+              parentInfo.st_dev == xInfo.st_dev else {
+            return false
+        }
+        let resolvedParent = parent.resolvingSymlinksInPath().standardizedFileURL
+        return resolvedParent.deletingLastPathComponent() == canonicalX
+            && resolvedParent.lastPathComponent == parentName
+    }
+
+    private static func isValidHexKVDirectoryName(_ name: String) -> Bool {
+        (8...128).contains(name.count) && name.allSatisfy(\.isHexDigit)
+    }
+
+    private func resolvedDeadMLXKVCacheTarget(_ target: URL) throws -> URL {
+        let name = target.lastPathComponent
+        guard Self.isValidHexKVDirectoryName(name) else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        let (kvRoot, dev) = try homeDeviceAndChain(components: [".mlx-serve", "kv-cache"])
+        let resolved = try verifyStrictDescendantNoSymlinks(
+            target,
+            underCanonicalRoot: kvRoot,
+            expectedDevice: dev,
+            allowedTypes: [S_IFDIR]
+        )
+        guard resolved.deletingLastPathComponent() == kvRoot,
+              resolved.lastPathComponent == name else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        return resolved
+    }
+
+    private func isValidDeadMLXKVCacheRestoreDestination(
+        _ source: URL,
+        resolvedParent: URL
+    ) -> Bool {
+        guard Self.isValidHexKVDirectoryName(source.lastPathComponent),
+              let (kvRoot, _) = try? homeDeviceAndChain(components: [".mlx-serve", "kv-cache"]) else {
+            return false
+        }
+        return resolvedParent == kvRoot
+    }
+
+    private static func isValidHuggingFaceBlobFileName(_ name: String) -> Bool {
+        let base: String
+        if name.hasSuffix(".incomplete") {
+            base = String(name.dropLast(".incomplete".count))
+        } else {
+            base = name
+        }
+        return (base.count == 64 || base.count == 40) && base.allSatisfy(\.isHexDigit)
+    }
+
+    private func resolvedOrphanModelBlobTarget(_ target: URL, now: Date) throws -> URL {
+        if LocalModelStorageInspector.isStrictOllamaPartialBlobFileName(target.lastPathComponent) {
+            return try resolvedOllamaPartialBlobTarget(target, now: now)
+        }
+        let fileName = target.lastPathComponent
+        guard Self.isValidHuggingFaceBlobFileName(fileName) else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        let (hubRoot, dev) = try homeDeviceAndChain(components: [".cache", "huggingface", "hub"])
+        let blobsDir = target.deletingLastPathComponent().standardizedFileURL
+        let repoDir = blobsDir.deletingLastPathComponent().standardizedFileURL
+        guard blobsDir.lastPathComponent == "blobs",
+              repoDir.lastPathComponent.hasPrefix("models--") else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        let resolved = try verifyStrictDescendantNoSymlinks(
+            target,
+            underCanonicalRoot: hubRoot,
+            expectedDevice: dev,
+            allowedTypes: [S_IFREG]
+        )
+        let resolvedBlobs = resolved.deletingLastPathComponent()
+        let resolvedRepo = resolvedBlobs.deletingLastPathComponent()
+        guard resolvedBlobs.lastPathComponent == "blobs",
+              resolvedRepo.lastPathComponent.hasPrefix("models--"),
+              resolvedRepo.deletingLastPathComponent() == hubRoot else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        var info = stat()
+        guard resolved.path.withCString({ Darwin.lstat($0, &info) }) == 0,
+              (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_nlink == 1 else {
+            throw SafePathError.protectedPath
+        }
+        return resolved
+    }
+
+    private func isValidHuggingFaceOrphanBlobRestoreDestination(
+        _ source: URL,
+        resolvedParent: URL
+    ) -> Bool {
+        guard Self.isValidHuggingFaceBlobFileName(source.lastPathComponent),
+              resolvedParent.lastPathComponent == "blobs",
+              let (hubRoot, dev) = try? homeDeviceAndChain(components: [".cache", "huggingface", "hub"]) else {
+            return false
+        }
+        let resolvedRepo = resolvedParent.deletingLastPathComponent()
+        guard resolvedRepo.lastPathComponent.hasPrefix("models--"),
+              resolvedRepo.deletingLastPathComponent() == hubRoot else {
+            return false
+        }
+        return verifyExistingParentChainUnderRoot(
+            resolvedParent: resolvedParent,
+            canonicalRoot: hubRoot,
+            expectedDevice: dev
+        )
+    }
+
+    private static let modelRootComponentChains: [[String]] = [
+        [".cache", "huggingface", "hub"],
+        [".lmstudio", "models"],
+        [".mlx-serve", "models"],
+        ["mlx-models"],
+        ["Models", "MLX"],
+        [".mlx", "models"],
+        [".omlx", "models"],
+        [".cache", "mlx"],
+        [".cache", "modelscope", "hub"]
+    ]
+
+    private func resolvedDormantModelWeightTarget(_ target: URL) throws -> URL {
+        var lastError: Error = SafePathError.outsideAllowedRoots
+        for chain in Self.modelRootComponentChains {
+            do {
+                let (root, dev) = try homeDeviceAndChain(components: chain)
+                let isHFHub = chain == [".cache", "huggingface", "hub"]
+                let allowedTypes: Set<mode_t> = isHFHub ? [S_IFDIR] : [S_IFDIR, S_IFREG]
+                let resolved = try verifyStrictDescendantNoSymlinks(
+                    target,
+                    underCanonicalRoot: root,
+                    expectedDevice: dev,
+                    allowedTypes: allowedTypes
+                )
+                if isHFHub {
+                    guard resolved.deletingLastPathComponent() == root,
+                          resolved.lastPathComponent.hasPrefix("models--") else {
+                        throw SafePathError.outsideAllowedRoots
+                    }
+                } else if resolved.pathExtension.lowercased() != "gguf" {
+                    var info = stat()
+                    guard resolved.path.withCString({ Darwin.lstat($0, &info) }) == 0,
+                          (info.st_mode & S_IFMT) == S_IFDIR else {
+                        throw SafePathError.outsideAllowedRoots
+                    }
+                }
+                return resolved
+            } catch let err as SafePathError where err == .symbolicLink {
+                throw err
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    private func isValidDormantModelWeightRestoreDestination(
+        _ source: URL,
+        resolvedParent: URL,
+        trashType: mode_t
+    ) -> Bool {
+        for chain in Self.modelRootComponentChains {
+            guard let (root, dev) = try? homeDeviceAndChain(components: chain) else { continue }
+            let isHFHub = chain == [".cache", "huggingface", "hub"]
+            if isHFHub {
+                if trashType == S_IFDIR,
+                   resolvedParent == root,
+                   source.lastPathComponent.hasPrefix("models--") {
+                    return true
+                }
+            } else if verifyExistingParentChainUnderRoot(resolvedParent: resolvedParent, canonicalRoot: root, expectedDevice: dev) {
+                if trashType == S_IFDIR || source.pathExtension.lowercased() == "gguf" {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private static let coldAgentSessionRootChains: [[String]] = [
+        [".codex", "sessions"],
+        ["Library", "Application Support", "orca", "agy-sessions"],
+        ["Library", "Application Support", "orca", "chat-scratch"]
+    ]
+
+    private func resolvedColdAgentSessionTarget(_ target: URL) throws -> URL {
+        let lowerName = target.lastPathComponent.lowercased()
+        guard lowerName != ".env", !lowerName.hasPrefix(".env."),
+              lowerName != "auth.json", lowerName != "credentials.json" else {
+            throw SafePathError.protectedPath
+        }
+        var lastError: Error = SafePathError.outsideAllowedRoots
+        for chain in Self.coldAgentSessionRootChains {
+            do {
+                let (root, dev) = try homeDeviceAndChain(components: chain)
+                return try verifyStrictDescendantNoSymlinks(
+                    target,
+                    underCanonicalRoot: root,
+                    expectedDevice: dev,
+                    allowedTypes: [S_IFDIR, S_IFREG]
+                )
+            } catch let err as SafePathError where err == .symbolicLink {
+                throw err
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    private func isValidColdAgentSessionRestoreDestination(
+        _ source: URL,
+        resolvedParent: URL
+    ) -> Bool {
+        let lowerName = source.lastPathComponent.lowercased()
+        guard lowerName != ".env", !lowerName.hasPrefix(".env."),
+              lowerName != "auth.json", lowerName != "credentials.json" else {
+            return false
+        }
+        for chain in Self.coldAgentSessionRootChains {
+            guard let (root, dev) = try? homeDeviceAndChain(components: chain) else { continue }
+            if verifyExistingParentChainUnderRoot(resolvedParent: resolvedParent, canonicalRoot: root, expectedDevice: dev) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func resolvedOrphanedAppSupportTarget(_ target: URL) throws -> URL {
+        let (appSupportRoot, dev) = try homeDeviceAndChain(components: ["Library", "Application Support"])
+        let folderName = target.lastPathComponent
+        let lowered = folderName.lowercased()
+        guard !lowered.isEmpty,
+              !lowered.hasPrefix("com.apple."),
+              !lowered.hasPrefix("group.com.apple."),
+              lowered != "cleannest",
+              !HiddenSpaceTrapScanner.skippedAppSupportFolderNames.contains(lowered) else {
+            throw SafePathError.protectedPath
+        }
+        let resolved = try verifyStrictDescendantNoSymlinks(
+            target,
+            underCanonicalRoot: appSupportRoot,
+            expectedDevice: dev,
+            allowedTypes: [S_IFDIR]
+        )
+        guard resolved.deletingLastPathComponent() == appSupportRoot else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        var info = stat()
+        guard resolved.path.withCString({ Darwin.lstat($0, &info) }) == 0,
+              info.st_uid == Darwin.getuid() else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        return resolved
+    }
+
+    private func allowedStaleWorktreeRoots() -> [URL] {
+        let defaultWorktreeRoots = [
+            ["orca", "workspaces"],
+            [".orca", "workspace"],
+            [".codex", "worktrees"],
+            [".cursor", "worktrees"]
+        ].compactMap { chain -> URL? in
+            (try? homeDeviceAndChain(components: chain))?.root
+        }
+        let optedInCanonical = optedInWorkspaceRoots.compactMap { root -> URL? in
+            guard Self.isAllowedWorkspaceRoot(root, homeDirectory: homeDirectory) else { return nil }
+            return root.resolvingSymlinksInPath().standardizedFileURL
+        }
+        var unique: [URL] = []
+        var seen = Set<String>()
+        for root in optedInCanonical + defaultWorktreeRoots {
+            if seen.insert(root.path).inserted {
+                unique.append(root)
+            }
+        }
+        return unique
+    }
+
+    private static func verifyManifestOnDisk(in projectRoot: URL, candidates: [String]) -> Bool {
+        let direct = FileTree.directChildren(of: projectRoot, includingHidden: true)
+        var regularFiles = Set<String>()
+        for child in direct {
+            var info = stat()
+            if child.path.withCString({ Darwin.lstat($0, &info) }) == 0,
+               (info.st_mode & S_IFMT) == S_IFREG {
+                regularFiles.insert(child.lastPathComponent)
+            }
+        }
+        return candidates.contains { regularFiles.contains($0) }
+    }
+
+    private static func hasAnchoredManifestUpToWorktreeRoot(
+        artifactName: String,
+        parentDir: URL,
+        worktreeRoot: URL
+    ) -> Bool {
+        if AgentWorktreeSlimmer.hasAnchoredManifest(
+            forArtifactDirectoryName: artifactName,
+            startingAt: parentDir,
+            boundedBy: worktreeRoot
+        ) {
+            return true
+        }
+        if let rule = ProjectArtifactManifestRule.rule(forArtifactDirectoryName: artifactName) {
+            let canonicalBound = worktreeRoot.resolvingSymlinksInPath().standardizedFileURL
+            var cursor = parentDir.resolvingSymlinksInPath().standardizedFileURL
+            guard cursor.path == canonicalBound.path || cursor.path.hasPrefix(canonicalBound.path + "/") else {
+                return false
+            }
+            while true {
+                if rule.matchingManifestOnDisk(in: cursor) != nil {
+                    return true
+                }
+                if cursor.path == canonicalBound.path || cursor.path == "/" { break }
+                let next = cursor.deletingLastPathComponent().standardizedFileURL
+                if next.path == cursor.path { break }
+                cursor = next
+            }
+        }
+        return false
+    }
+
+    private static func hasAnchoredManifestCandidates(
+        candidates: [String],
+        startingAt projectRoot: URL,
+        boundedBy worktreeRoot: URL
+    ) -> Bool {
+        let canonicalBound = worktreeRoot.resolvingSymlinksInPath().standardizedFileURL
+        var cursor = projectRoot.resolvingSymlinksInPath().standardizedFileURL
+        guard cursor.path == canonicalBound.path || cursor.path.hasPrefix(canonicalBound.path + "/") else {
+            return false
+        }
+        while true {
+            if verifyManifestOnDisk(in: cursor, candidates: candidates) {
+                return true
+            }
+            if cursor.path == canonicalBound.path || cursor.path == "/" { break }
+            let next = cursor.deletingLastPathComponent().standardizedFileURL
+            if next.path == cursor.path { break }
+            cursor = next
+        }
+        return false
+    }
+
+    private func resolvedStaleWorktreeArtifactTarget(_ target: URL) throws -> URL {
+        let standardized = target.standardizedFileURL
+        let name = standardized.lastPathComponent
+        if name == ".git" || standardized.pathComponents.contains(".git") {
+            throw SafePathError.protectedPath
+        }
+        var targetInfo = stat()
+        guard standardized.path.withCString({ Darwin.lstat($0, &targetInfo) }) == 0 else {
+            throw SafePathError.missing
+        }
+        let targetType = targetInfo.st_mode & S_IFMT
+        if targetType == S_IFLNK { throw SafePathError.symbolicLink }
+        guard targetType == S_IFDIR else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        let roots = allowedStaleWorktreeRoots()
+        guard !roots.isEmpty else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        let resolved = standardized.resolvingSymlinksInPath().standardizedFileURL
+        guard let matchedRoot = roots.first(where: { resolved.path.hasPrefix($0.path + "/") }) else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        var rootInfo = stat()
+        guard matchedRoot.path.withCString({ Darwin.lstat($0, &rootInfo) }) == 0,
+              (rootInfo.st_mode & S_IFMT) == S_IFDIR else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        _ = try verifyStrictDescendantNoSymlinks(
+            standardized,
+            underCanonicalRoot: matchedRoot,
+            expectedDevice: rootInfo.st_dev,
+            allowedTypes: [S_IFDIR]
+        )
+
+        // Require the target to sit strictly inside an actual Git worktree/repository root
+        // (never allowing the repository root itself or `.git` to be trashed).
+        let parentDir = resolved.deletingLastPathComponent().standardizedFileURL
+        let gitInfo = ProjectArtifactScanner.locateGitRepository(for: parentDir, boundedBy: matchedRoot)
+        guard let repoRoot = gitInfo.repoRoot?.resolvingSymlinksInPath().standardizedFileURL,
+              resolved.path != repoRoot.path,
+              resolved.path.hasPrefix(repoRoot.path + "/") else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        // Check shared worktree manifest rules (`.build`, `target`, `node_modules`, `.turbo`,
+        // `.next`, `.pytest_cache`, `out`, `venv`, `.venv`, etc.) walking up to `repoRoot`.
+        if Self.hasAnchoredManifestUpToWorktreeRoot(
+            artifactName: name,
+            parentDir: parentDir,
+            worktreeRoot: repoRoot
+        ) {
+            return resolved
+        }
+
+        // Check nested cache suffixes (`.turbo/cache`, `.next/cache`, `node_modules/.vite`, etc.)
+        for entry in Self.allowedStaleWorktreeNestedCacheSuffixes where resolved.path.hasSuffix(entry.suffix) {
+            let projectPath = String(resolved.path.dropLast(entry.suffix.count))
+            let projectRoot = URL(fileURLWithPath: projectPath, isDirectory: true).standardizedFileURL
+            if Self.hasAnchoredManifestCandidates(
+                candidates: entry.manifests,
+                startingAt: projectRoot,
+                boundedBy: repoRoot
+            ) {
+                return resolved
+            }
+        }
+
+        throw SafePathError.outsideAllowedRoots
+    }
+
+    private func isValidStaleWorktreeArtifactRestoreDestination(
+        _ source: URL,
+        resolvedParent: URL
+    ) -> Bool {
+        let name = source.lastPathComponent
+        guard name != ".git", !source.pathComponents.contains(".git") else { return false }
+        let roots = allowedStaleWorktreeRoots()
+        guard let matchedRoot = roots.first(where: {
+            resolvedParent.path == $0.path || resolvedParent.path.hasPrefix($0.path + "/")
+        }) else {
+            return false
+        }
+        var rootInfo = stat()
+        guard matchedRoot.path.withCString({ Darwin.lstat($0, &rootInfo) }) == 0,
+              (rootInfo.st_mode & S_IFMT) == S_IFDIR,
+              verifyExistingParentChainUnderRoot(
+                resolvedParent: resolvedParent,
+                canonicalRoot: matchedRoot,
+                expectedDevice: rootInfo.st_dev
+              ) else {
+            return false
+        }
+
+        let gitInfo = ProjectArtifactScanner.locateGitRepository(for: resolvedParent, boundedBy: matchedRoot)
+        guard let repoRoot = gitInfo.repoRoot?.resolvingSymlinksInPath().standardizedFileURL else {
+            return false
+        }
+        let reconstructedURL = resolvedParent.appendingPathComponent(name, isDirectory: true).standardizedFileURL
+        guard reconstructedURL.path != repoRoot.path,
+              reconstructedURL.path.hasPrefix(repoRoot.path + "/") else {
+            return false
+        }
+
+        if Self.hasAnchoredManifestUpToWorktreeRoot(
+            artifactName: name,
+            parentDir: resolvedParent,
+            worktreeRoot: repoRoot
+        ) {
+            return true
+        }
+
+        let reconstructedPath = reconstructedURL.path
+        for entry in Self.allowedStaleWorktreeNestedCacheSuffixes where reconstructedPath.hasSuffix(entry.suffix) {
+            let projectPath = String(reconstructedPath.dropLast(entry.suffix.count))
+            let projectRoot = URL(fileURLWithPath: projectPath, isDirectory: true).standardizedFileURL
+            if Self.hasAnchoredManifestCandidates(
+                candidates: entry.manifests,
+                startingAt: projectRoot,
+                boundedBy: repoRoot
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func resolvedContainerVirtualDiskTarget(_ target: URL) throws -> URL {
+        var lastError: Error = SafePathError.outsideAllowedRoots
+        for engine in ContainerEngineKind.allCases {
+            do {
+                let (root, dev) = try homeDeviceAndChain(components: engine.storageRootComponents)
+                let resolved = try verifyStrictDescendantNoSymlinks(
+                    target,
+                    underCanonicalRoot: root,
+                    expectedDevice: dev,
+                    allowedTypes: [S_IFREG]
+                )
+                let prefix = root.path + "/"
+                guard resolved.path.hasPrefix(prefix) else {
+                    throw SafePathError.outsideAllowedRoots
+                }
+                let relativeComponents = String(resolved.path.dropFirst(prefix.count))
+                    .split(separator: "/")
+                    .map(String.init)
+                guard engine.isValidVirtualDiskRelativeComponents(relativeComponents) else {
+                    throw SafePathError.outsideAllowedRoots
+                }
+                return resolved
+            } catch let err as SafePathError where err == .symbolicLink {
+                throw err
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    private func isValidContainerVirtualDiskRestoreDestination(
+        _ source: URL,
+        resolvedParent: URL
+    ) -> Bool {
+        let leaf = source.lastPathComponent
+        guard !leaf.isEmpty, leaf != ".", leaf != ".." else { return false }
+        for engine in ContainerEngineKind.allCases {
+            guard let (root, dev) = try? homeDeviceAndChain(components: engine.storageRootComponents) else {
+                continue
+            }
+            guard verifyExistingParentChainUnderRoot(
+                resolvedParent: resolvedParent,
+                canonicalRoot: root,
+                expectedDevice: dev
+            ) else {
+                continue
+            }
+            var relativeComponents: [String] = []
+            if resolvedParent.path != root.path {
+                let prefix = root.path + "/"
+                guard resolvedParent.path.hasPrefix(prefix) else { continue }
+                relativeComponents = String(resolvedParent.path.dropFirst(prefix.count))
+                    .split(separator: "/")
+                    .map(String.init)
+            }
+            relativeComponents.append(leaf)
+            if engine.isValidVirtualDiskRelativeComponents(relativeComponents) {
+                return true
+            }
+        }
+        return false
+    }
+
     /// Surgical, fail-closed validation for a single inactive Ollama `-partial*`
     /// download blob inside `~/.ollama/models/blobs`. Refuses symlinks, non-files,
     /// completed blobs, cross-volume directories, and blobs modified within 24h.
@@ -1115,6 +2055,110 @@ public struct TrashService: Sendable {
                 return Self.cleanupFailureOutcome(source: source, error: error)
             }
         }.value
+    }
+
+    /// Domain-routed fail-closed trash execution for Pro Autopilot targets.
+    /// Validates per-domain path boundaries without widening `cleanupRoots`, runs
+    /// live `lsof` activity preflight, verifies `(st_dev, st_ino)` across move, and
+    /// routes to real system Trash by default (or a verified `home/.Trash` directory
+    /// when isolated test storage is explicitly supplied).
+    public func trashProAutopilotTarget(
+        _ target: URL,
+        domain: ProAutopilotDomain,
+        customDarwinUserRoot: URL? = nil,
+        isolatedTrashDirectory: URL? = nil,
+        now: Date = Date()
+    ) async -> TrashOutcome {
+        let source = target.standardizedFileURL
+        let policy = self.policy
+        let activityProbe = self.cleanupActivityProbe
+        let recycler: CleanupRecycler = { validated in
+            if let isolatedTrashDirectory {
+                return try Self.recycleIntoVerifiedIsolatedTrash(
+                    validated,
+                    trashDirectory: isolatedTrashDirectory,
+                    expectedHome: policy.homeDirectory
+                )
+            }
+            return try Self.recycleCleanupThroughFileManager(validated)
+        }
+        let expectedTrashParent = (isolatedTrashDirectory ?? policy.homeDirectory.appendingPathComponent(".Trash", isDirectory: true))
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+
+        return await Task.detached(priority: .userInitiated) {
+            do {
+                let validated = try policy.resolvedProAutopilotTarget(
+                    source,
+                    domain: domain,
+                    customDarwinUserRoot: customDarwinUserRoot,
+                    now: now
+                )
+                let snapshot = await activityProbe()
+                try CleanupActivityPreflight.validate(target: validated, snapshot: snapshot)
+
+                // Revalidate immediately before mutation to narrow TOCTOU window.
+                let finalValidated = try policy.resolvedProAutopilotTarget(
+                    source,
+                    domain: domain,
+                    customDarwinUserRoot: customDarwinUserRoot,
+                    now: now
+                )
+                guard finalValidated == validated else {
+                    throw CleanupEvidenceError.targetChanged
+                }
+                let identityBefore = try CleanupExecutionIdentity.capture(at: finalValidated, allowSymbolicLink: false)
+                let resultingURL = try recycler(finalValidated)
+                var sourceCheck = stat()
+                guard let destination = resultingURL?.standardizedFileURL,
+                      finalValidated.path.withCString({ Darwin.lstat($0, &sourceCheck) }) != 0,
+                      FileManager.default.fileExists(atPath: destination.path),
+                      destination.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL == expectedTrashParent,
+                      try CleanupExecutionIdentity.capture(at: destination, allowSymbolicLink: false) == identityBefore else {
+                    throw WorkspaceRecycleError.missingResult
+                }
+                return TrashOutcome(
+                    source: source,
+                    trashedURL: destination,
+                    errorDescription: nil
+                )
+            } catch {
+                return Self.cleanupFailureOutcome(source: source, error: error)
+            }
+        }.value
+    }
+
+    private static func recycleIntoVerifiedIsolatedTrash(
+        _ source: URL,
+        trashDirectory: URL,
+        expectedHome: URL
+    ) throws -> URL {
+        let expectedTrash = expectedHome.appendingPathComponent(".Trash", isDirectory: true).standardizedFileURL
+        let stdTrash = trashDirectory.standardizedFileURL
+        guard stdTrash == expectedTrash else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        var trashInfo = stat()
+        guard stdTrash.path.withCString({ Darwin.lstat($0, &trashInfo) }) == 0,
+              (trashInfo.st_mode & S_IFMT) == S_IFDIR,
+              trashInfo.st_uid == Darwin.getuid() else {
+            throw SafePathError.protectedPath
+        }
+        var sourceInfo = stat()
+        guard source.path.withCString({ Darwin.lstat($0, &sourceInfo) }) == 0,
+              (sourceInfo.st_mode & S_IFMT) != S_IFLNK,
+              sourceInfo.st_dev == trashInfo.st_dev else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        let baseName = source.lastPathComponent
+        var candidate = stdTrash.appendingPathComponent(baseName, isDirectory: false)
+        var probe = stat()
+        if candidate.path.withCString({ Darwin.lstat($0, &probe) }) == 0 {
+            let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)
+            candidate = stdTrash.appendingPathComponent("\(baseName)-\(suffix)", isDirectory: false)
+        }
+        try FileManager.default.moveItem(at: source, to: candidate)
+        return candidate
     }
 
     public func trashCleanupTargets(_ targets: [URL]) async -> [TrashOutcome] {

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum NativeDeveloperStorageTool: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -57,6 +58,9 @@ public struct NativeDeveloperStorageEntry: Identifiable, Codable, Equatable, Sen
     public let preview: String?
     public let supportsNativeCleanup: Bool
     public let cleanupRisk: String
+    public let estimatedReclaimableBytes: Int64
+    public let activeSharedBytes: Int64
+    public let reclaimablePaths: [String]
 
     public var id: String { tool.rawValue }
 
@@ -70,7 +74,10 @@ public struct NativeDeveloperStorageEntry: Identifiable, Codable, Equatable, Sen
         detail: String,
         preview: String? = nil,
         supportsNativeCleanup: Bool,
-        cleanupRisk: String
+        cleanupRisk: String,
+        estimatedReclaimableBytes: Int64 = 0,
+        activeSharedBytes: Int64 = 0,
+        reclaimablePaths: [String] = []
     ) {
         self.tool = tool
         self.state = state
@@ -82,6 +89,33 @@ public struct NativeDeveloperStorageEntry: Identifiable, Codable, Equatable, Sen
         self.preview = preview
         self.supportsNativeCleanup = supportsNativeCleanup
         self.cleanupRisk = cleanupRisk
+        self.estimatedReclaimableBytes = max(0, estimatedReclaimableBytes)
+        self.activeSharedBytes = max(0, activeSharedBytes)
+        self.reclaimablePaths = reclaimablePaths
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case tool, state, executablePath, scopePath, targetPaths, summary, detail, preview
+        case supportsNativeCleanup, cleanupRisk, estimatedReclaimableBytes, activeSharedBytes, reclaimablePaths
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            tool: try c.decode(NativeDeveloperStorageTool.self, forKey: .tool),
+            state: try c.decode(NativeDeveloperStorageState.self, forKey: .state),
+            executablePath: try c.decodeIfPresent(String.self, forKey: .executablePath),
+            scopePath: try c.decodeIfPresent(String.self, forKey: .scopePath),
+            targetPaths: try c.decodeIfPresent([String].self, forKey: .targetPaths) ?? [],
+            summary: try c.decode(String.self, forKey: .summary),
+            detail: try c.decode(String.self, forKey: .detail),
+            preview: try c.decodeIfPresent(String.self, forKey: .preview),
+            supportsNativeCleanup: try c.decode(Bool.self, forKey: .supportsNativeCleanup),
+            cleanupRisk: try c.decode(String.self, forKey: .cleanupRisk),
+            estimatedReclaimableBytes: try c.decodeIfPresent(Int64.self, forKey: .estimatedReclaimableBytes) ?? 0,
+            activeSharedBytes: try c.decodeIfPresent(Int64.self, forKey: .activeSharedBytes) ?? 0,
+            reclaimablePaths: try c.decodeIfPresent([String].self, forKey: .reclaimablePaths) ?? []
+        )
     }
 }
 
@@ -623,12 +657,15 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 )
             }
             let parsed = Self.parseHomebrewCleanupDryRun(output: dryRun.standardOutput)
-            let canClean = parsed.candidateCount > 0
+            let brewBreakdown = PackageStoreStorageInspector.inspectHomebrewDownloads(
+                cacheDirectory: cacheScope
+            )
+            let canClean = parsed.candidateCount > 0 || brewBreakdown.reclaimableBytes > 0
             let summaryText: String
             if canClean {
                 summaryText = parsed.summaryLine.map {
                     CoreText.format("预演可移除 %@ 项旧包与源码缓存（%@）", "\(parsed.candidateCount)", "\($0)")
-                } ?? CoreText.format("预演发现 %@ 项可回收旧版本与下载缓存", "\(parsed.candidateCount)")
+                } ?? CoreText.format("预演发现 %@ 项可回收旧版本与下载缓存", "\(max(parsed.candidateCount, brewBreakdown.reclaimablePaths.count))")
             } else {
                 summaryText = "当前没有过期旧版本或悬空安装包缓存"
             }
@@ -644,7 +681,10 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 detail: "来自 brew cleanup --dry-run -s；当前已激活的新版软件包与配置文件保持不变。",
                 preview: previewText,
                 supportsNativeCleanup: canClean,
-                cleanupRisk: "只调用 brew cleanup -s 移除旧版本残留与已安装归档包，不触发自动升级或卸载在用软件。"
+                cleanupRisk: "只调用 brew cleanup -s 移除旧版本残留与已安装归档包，不触发自动升级或卸载在用软件。",
+                estimatedReclaimableBytes: brewBreakdown.reclaimableBytes,
+                activeSharedBytes: brewBreakdown.activeBytes,
+                reclaimablePaths: brewBreakdown.reclaimablePaths
             )
         } catch {
             return unavailable(
@@ -702,6 +742,9 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 formattedSizeText = rawSizeText
             }
             let cacheExists = !cachePath.isEmpty && FileManager.default.fileExists(atPath: cachePath)
+            let uvBreakdown = cacheExists
+                ? PackageStoreStorageInspector.inspectUVCache(root: URL(fileURLWithPath: cachePath, isDirectory: true))
+                : PackageStoreStorageBreakdown()
             return NativeDeveloperStorageEntry(
                 tool: .uv,
                 state: .ready,
@@ -712,8 +755,11 @@ public struct NativeDeveloperStorageInspector: Sendable {
                     ? "uv cache prune 只移除不再被任何虚拟环境引用的悬空构建与归档对象，不传 --force。"
                     : "默认缓存目录当前为空或尚未创建。",
                 preview: Self.boundedText([cachePath, formattedSizeText].filter { !$0.isEmpty }.joined(separator: " · ")),
-                supportsNativeCleanup: cacheExists,
-                cleanupRisk: "只调用 uv cache prune（绝不传 --force 跳过占用锁，也不调用整目录清空的 uv cache clean）；后续离线创建新环境时可能需要重新下载 wheel。"
+                supportsNativeCleanup: cacheExists && uvBreakdown.reclaimableBytes > 0,
+                cleanupRisk: "只调用 uv cache prune（绝不传 --force 跳过占用锁，也不调用整目录清空的 uv cache clean）；后续离线创建新环境时可能需要重新下载 wheel。",
+                estimatedReclaimableBytes: uvBreakdown.reclaimableBytes,
+                activeSharedBytes: uvBreakdown.activeBytes,
+                reclaimablePaths: uvBreakdown.reclaimablePaths
             )
         } catch {
             return unavailable(
@@ -769,9 +815,10 @@ public struct NativeDeveloperStorageInspector: Sendable {
             }
             var isDir: ObjCBool = false
             let exists = FileManager.default.fileExists(atPath: storePath, isDirectory: &isDir) && isDir.boolValue
-            let allocatedBytes = exists
-                ? FileTree.metrics(of: URL(fileURLWithPath: storePath, isDirectory: true), maximumEntries: 60_000, stayOnFileSystem: true).allocatedBytes
-                : 0
+            let pnpmBreakdown = exists
+                ? PackageStoreStorageInspector.inspectPNPMStore(root: URL(fileURLWithPath: storePath, isDirectory: true))
+                : PackageStoreStorageBreakdown()
+            let allocatedBytes = pnpmBreakdown.reclaimableBytes + pnpmBreakdown.activeBytes
             let summaryText = exists
                 ? CoreText.format("pnpm 共享仓库当前分配 %@", "\(CleanNestFormatting.bytes(allocatedBytes))")
                 : "pnpm 共享仓库目录尚未生成"
@@ -783,8 +830,11 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 summary: summaryText,
                 detail: "与现有项目 node_modules 硬链接共享的包会被保留；prune 只移除没有任何项目引用的孤儿包。",
                 preview: Self.boundedText(storePath),
-                supportsNativeCleanup: exists && allocatedBytes > 0,
-                cleanupRisk: "只调用 pnpm store prune（不传 --force）；因内容寻址与硬链接共享，显示占用不等于全部可释放物理块，实际释放以完成后 APFS 实测为准。"
+                supportsNativeCleanup: exists && pnpmBreakdown.reclaimableBytes > 0,
+                cleanupRisk: "只调用 pnpm store prune（不传 --force）；因内容寻址与硬链接共享，显示占用不等于全部可释放物理块，实际释放以完成后 APFS 实测为准。",
+                estimatedReclaimableBytes: pnpmBreakdown.reclaimableBytes,
+                activeSharedBytes: pnpmBreakdown.activeBytes,
+                reclaimablePaths: pnpmBreakdown.reclaimablePaths
             )
         } catch {
             return unavailable(
@@ -1379,5 +1429,207 @@ public struct NativeDeveloperStorageInspector: Sendable {
         let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false).prefix(20)
         let value = lines.joined(separator: "\n")
         return String(value.prefix(4_000))
+    }
+}
+
+public struct PackageStoreStorageBreakdown: Equatable, Sendable {
+    public let reclaimableBytes: Int64
+    public let activeBytes: Int64
+    public let reclaimablePaths: [String]
+    public let examinedEntries: Int
+    public let isComplete: Bool
+
+    public init(
+        reclaimableBytes: Int64 = 0,
+        activeBytes: Int64 = 0,
+        reclaimablePaths: [String] = [],
+        examinedEntries: Int = 0,
+        isComplete: Bool = true
+    ) {
+        self.reclaimableBytes = max(0, reclaimableBytes)
+        self.activeBytes = max(0, activeBytes)
+        self.reclaimablePaths = reclaimablePaths
+        self.examinedEntries = max(0, examinedEntries)
+        self.isComplete = isComplete
+    }
+
+    public var totalBytes: Int64 { reclaimableBytes + activeBytes }
+}
+
+/// Zero-subprocess physical storage breakdown for uv cache, pnpm CAS store, and
+/// Homebrew downloads. Uses `lstat` hard-link counts (`st_nlink`) and installed
+/// Cellar/Caskroom manifests to separate unreferenced dead caches from live shared files.
+public enum PackageStoreStorageInspector {
+    /// Splits `~/.cache/uv` into unreferenced download/archive cache (`st_nlink == 1`)
+    /// vs hard-linked active virtual environment entries (`st_nlink > 1`).
+    public static func inspectUVCache(
+        root: URL,
+        openFilePaths: [String] = [],
+        maximumEntries: Int = 80_000
+    ) -> PackageStoreStorageBreakdown {
+        guard IdleStorageProbe.validRoot(root) else { return PackageStoreStorageBreakdown() }
+        let normalizedOpen = Set(openFilePaths.map { CleanNestPath.fastNormalized($0) })
+        var seenInodes = Set<StorageFileID>()
+        var reclaimable: Int64 = 0
+        var active: Int64 = 0
+        var paths: [String] = []
+        var remaining = max(1_000, maximumEntries)
+        let complete = IdleStorageProbe.walk(root, remaining: &remaining) { url, info in
+            guard (info.st_mode & S_IFMT) == S_IFREG else { return .descend }
+            let id = StorageFileID(info)
+            guard seenInodes.insert(id).inserted else { return .skip }
+            let bytes = max(0, Int64(info.st_blocks) * 512)
+            let normPath = CleanNestPath.fastNormalized(url.path)
+            if info.st_nlink > 1 || normalizedOpen.contains(normPath) {
+                active += bytes
+            } else {
+                reclaimable += bytes
+                if paths.count < 64 {
+                    paths.append(normPath)
+                }
+            }
+            return .skip
+        }
+        return PackageStoreStorageBreakdown(
+            reclaimableBytes: reclaimable,
+            activeBytes: active,
+            reclaimablePaths: paths,
+            examinedEntries: max(0, maximumEntries - remaining),
+            isComplete: complete
+        )
+    }
+
+    /// Splits `~/Library/pnpm/store` CAS blocks by `st_nlink == 1` (unreferenced dead
+    /// objects with no project `node_modules` hard-link) vs `st_nlink > 1` (active shared).
+    public static func inspectPNPMStore(
+        root: URL,
+        openFilePaths: [String] = [],
+        maximumEntries: Int = 120_000
+    ) -> PackageStoreStorageBreakdown {
+        guard IdleStorageProbe.validRoot(root) else { return PackageStoreStorageBreakdown() }
+        let normalizedOpen = Set(openFilePaths.map { CleanNestPath.fastNormalized($0) })
+        var seenInodes = Set<StorageFileID>()
+        var reclaimable: Int64 = 0
+        var active: Int64 = 0
+        var paths: [String] = []
+        var remaining = max(1_000, maximumEntries)
+        let complete = IdleStorageProbe.walk(root, remaining: &remaining) { url, info in
+            guard (info.st_mode & S_IFMT) == S_IFREG else { return .descend }
+            let id = StorageFileID(info)
+            guard seenInodes.insert(id).inserted else { return .skip }
+            let bytes = max(0, Int64(info.st_blocks) * 512)
+            let normPath = CleanNestPath.fastNormalized(url.path)
+            if info.st_nlink == 1 && !normalizedOpen.contains(normPath) {
+                reclaimable += bytes
+                if paths.count < 64 {
+                    paths.append(normPath)
+                }
+            } else {
+                active += bytes
+            }
+            return .skip
+        }
+        return PackageStoreStorageBreakdown(
+            reclaimableBytes: reclaimable,
+            activeBytes: active,
+            reclaimablePaths: paths,
+            examinedEntries: max(0, maximumEntries - remaining),
+            isComplete: complete
+        )
+    }
+
+    /// Splits `~/Library/Caches/Homebrew/downloads` into already-installed dead archive
+    /// downloads (idle >= 24h, `lsof == 0`, matching installed Cellar/Caskroom names)
+    /// vs active/in-progress/uninstalled downloads.
+    public static func inspectHomebrewDownloads(
+        cacheDirectory: URL,
+        cellarRoots: [URL]? = nil,
+        openFilePaths: [String] = [],
+        minimumIdleSeconds: TimeInterval = 24 * 3_600,
+        now: Date = Date()
+    ) -> PackageStoreStorageBreakdown {
+        let downloadsDir = cacheDirectory.appendingPathComponent("downloads", isDirectory: true).standardizedFileURL
+        guard IdleStorageProbe.validRoot(downloadsDir),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: downloadsDir.path) else {
+            return PackageStoreStorageBreakdown()
+        }
+        let installedNames = installedHomebrewPackageNames(cellarRoots: cellarRoots)
+        let normalizedOpen = Set(openFilePaths.map { CleanNestPath.fastNormalized($0) })
+        let cutoff = now.addingTimeInterval(-max(0, minimumIdleSeconds))
+        let archiveSuffixes = [".bottle.tar.gz", ".tar.gz", ".tgz", ".pkg", ".dmg", ".zip", ".tar.xz", ".tar.zst"]
+
+        var reclaimable: Int64 = 0
+        var active: Int64 = 0
+        var paths: [String] = []
+        var examined = 0
+
+        for name in names.sorted().prefix(2_000) {
+            let fileURL = downloadsDir.appendingPathComponent(name, isDirectory: false).standardizedFileURL
+            guard let info = IdleStorageProbe.info(fileURL),
+                  (info.st_mode & S_IFMT) == S_IFREG else { continue }
+            examined += 1
+            let bytes = max(0, Int64(info.st_blocks) * 512)
+            let normPath = CleanNestPath.fastNormalized(fileURL.path)
+            let lower = name.lowercased()
+            let isIncomplete = lower.hasSuffix(".incomplete") || lower.hasSuffix(".part")
+            let isOpen = normalizedOpen.contains(normPath)
+            let modified = IdleStorageProbe.modified(info)
+            let isArchive = archiveSuffixes.contains { lower.hasSuffix($0) }
+            let matchedInstalled = isArchive && matchesInstalledPackage(fileName: lower, installedNames: installedNames)
+
+            if !isIncomplete && !isOpen && modified <= cutoff && matchedInstalled {
+                reclaimable += bytes
+                if paths.count < 128 {
+                    paths.append(normPath)
+                }
+            } else {
+                active += bytes
+            }
+        }
+        return PackageStoreStorageBreakdown(
+            reclaimableBytes: reclaimable,
+            activeBytes: active,
+            reclaimablePaths: paths,
+            examinedEntries: examined,
+            isComplete: true
+        )
+    }
+
+    private static func installedHomebrewPackageNames(cellarRoots: [URL]?) -> Set<String> {
+        let roots = cellarRoots ?? [
+            URL(fileURLWithPath: "/opt/homebrew/Cellar", isDirectory: true),
+            URL(fileURLWithPath: "/opt/homebrew/Caskroom", isDirectory: true),
+            URL(fileURLWithPath: "/usr/local/Cellar", isDirectory: true),
+            URL(fileURLWithPath: "/usr/local/Caskroom", isDirectory: true)
+        ]
+        var names = Set<String>()
+        for root in roots {
+            guard let entries = try? FileManager.default.contentsOfDirectory(atPath: root.path) else { continue }
+            for entry in entries where !entry.hasPrefix(".") {
+                names.insert(entry.lowercased())
+            }
+        }
+        return names
+    }
+
+    private static func matchesInstalledPackage(fileName: String, installedNames: Set<String>) -> Bool {
+        guard !installedNames.isEmpty else { return false }
+        // Homebrew downloads typically follow `<sha256>--<name>-<version>...` or `<sha256>--<name>--<version>...`
+        let payload: String
+        if let separator = fileName.range(of: "--") {
+            payload = String(fileName[separator.upperBound...])
+        } else {
+            payload = fileName
+        }
+        for installed in installedNames {
+            if payload == installed
+                || payload.hasPrefix(installed + "-")
+                || payload.hasPrefix(installed + "_")
+                || payload.hasPrefix(installed + ".")
+                || payload.hasPrefix(installed + "@") {
+                return true
+            }
+        }
+        return false
     }
 }
